@@ -120,6 +120,17 @@ class ReportService:
             uow.commit()
             return ReportAccepted(202, body)
 
+    def list(self, user_id: str, limit: int = 50) -> list[tuple[Report, str]]:
+        """The caller's own reports, newest first, each with its portfolio's name."""
+        with self._uow_factory() as uow:
+            reports = uow.reports.list_for_requester(user_id, limit)
+            names: dict[str, str] = {}
+            for report in reports:
+                if report.portfolio_id not in names:
+                    portfolio = uow.portfolios.get(report.portfolio_id)
+                    names[report.portfolio_id] = portfolio.name if portfolio else ""
+        return [(report, names[report.portfolio_id]) for report in reports]
+
     def get(self, user_id: str, report_id: str) -> Report:
         """A report the caller requested; anyone else's (or a missing one) is NotFound."""
         with self._uow_factory() as uow:

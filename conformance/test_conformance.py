@@ -136,6 +136,8 @@ def test_report_is_computed_by_the_worker(client, alice):
         time.sleep(0.5)
     assert report["status"] == "done", report
     assert report["results"][0]["ticker"] == "AAPL" and report["priceSource"] in ("demo", "tiingo")
+    listed = next(r for r in client.get("/hindsight-reports", headers=alice).json()["items"] if r["id"] == report["id"])
+    assert listed["status"] == "done" and "totalDifference" in listed
 
 
 def test_price_history(client, alice):

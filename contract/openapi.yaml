@@ -30,6 +30,7 @@ info:
     | `rate_limited` | 429 | yes, after `Retry-After` seconds |
     | `internal_error` | 500 | yes, with backoff |
     | `price_provider_unavailable` | 503 | yes, with backoff |
+
 servers:
   # Relative on purpose: "Try it out" in /docs calls the same host that served the page, so it
   # works on localhost, 127.0.0.1 or any deployment without CORS.
@@ -265,6 +266,19 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
         "422": { $ref: "#/components/responses/ValidationError" }
+
+  /hindsight-reports:
+    get:
+      tags: [reports]
+      operationId: listReports
+      summary: The caller's reports, newest first (at most 50).
+      responses:
+        "200":
+          description: The caller's reports (never anyone else's).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReportList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
 
   /hindsight-reports/{reportId}:
     parameters:
@@ -804,6 +818,36 @@ components:
           format: date
           description: The sale day, or the latest trading day for shares still held.
         gain: { $ref: "#/components/schemas/Money" }
+    ReportList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/ReportSummary" }
+    ReportSummary:
+      type: object
+      additionalProperties: false
+      required: [id, portfolioId, portfolioName, status, createdAt, tickers, credits]
+      properties:
+        id: { $ref: "#/components/schemas/ReportId" }
+        portfolioId: { $ref: "#/components/schemas/PortfolioId" }
+        portfolioName: { type: string }
+        status:
+          type: string
+          enum: [pending, done, failed]
+        createdAt: { type: string, format: date-time }
+        tickers:
+          type: array
+          items: { $ref: "#/components/schemas/Ticker" }
+        credits:
+          type: integer
+          minimum: 0
+          description: Credits held while pending, charged when done, 0 when failed (released).
+        totalDifference:
+          $ref: "#/components/schemas/Money"
+          description: Only when done. Sum of the items' differences; positive means selling cost money.
     PriceHistory:
       type: object
       additionalProperties: false

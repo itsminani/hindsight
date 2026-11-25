@@ -145,3 +145,20 @@ def test_bad_position_lists_are_422(api, alice, position_ids):
     tech = _portfolio(api, alice, "Tech I sold too early")
     r = _request(api, alice, tech["id"], position_ids)
     assert r.status_code == 422 and r.json()["code"] == "validation_error"
+
+
+def test_list_shows_only_my_reports_newest_first(api, alice):
+    portfolio = _portfolio(api, alice, "Tech I sold too early")
+    first = _request(api, alice, portfolio["id"], _sold_ids(portfolio, "AAPL")).json()["id"]
+    second = _request(api, alice, portfolio["id"], _sold_ids(portfolio, "NVDA", "TSLA")).json()["id"]
+
+    items = api.get("/hindsight-reports", headers=alice).json()["items"]
+    assert [r["id"] for r in items] == [second, first]
+    assert items[0]["tickers"] == ["NVDA", "TSLA"]
+    assert items[0]["credits"] == 2  # held while pending
+    assert items[0]["portfolioName"] == "Tech I sold too early"
+    assert "totalDifference" not in items[0]  # only once done
+
+    bob = sign_in(api, "bob@example.com")
+    assert api.get("/hindsight-reports", headers=bob).json()["items"] == []
+    assert api.get("/hindsight-reports").status_code == 401

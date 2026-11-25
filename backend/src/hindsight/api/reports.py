@@ -8,7 +8,14 @@ from fastapi.responses import JSONResponse
 
 from hindsight.api.deps import CurrentUser, get_report_service
 from hindsight.api.errors import ApiError
-from hindsight.api.schemas import ReportAcceptedOut, ReportOut, ReportRequest, ReportResultOut
+from hindsight.api.schemas import (
+    ReportAcceptedOut,
+    ReportListOut,
+    ReportOut,
+    ReportRequest,
+    ReportResultOut,
+    ReportSummaryOut,
+)
 from hindsight.domain.models import Report, ReportStatus
 from hindsight.service.reports import ReportService
 
@@ -77,6 +84,35 @@ def request_report(
     if accepted.replayed:
         headers["Idempotent-Replayed"] = "true"  # tells the client this is the saved answer
     return JSONResponse(accepted.body, status_code=accepted.status, headers=headers)
+
+
+def _summary_out(report: Report, portfolio_name: str) -> ReportSummaryOut:
+    """Domain Report -> one list row. The total only exists once the report is done."""
+    if report.status == ReportStatus.DONE:
+        credits = report.credits_charged or 0
+    elif report.status == ReportStatus.PENDING:
+        credits = report.credits_held
+    else:
+        credits = 0  # failed: the held credits were released
+    out = ReportSummaryOut(
+        id=report.id,
+        portfolio_id=report.portfolio_id,
+        portfolio_name=portfolio_name,
+        status=report.status.value,
+        created_at=report.created_at,
+        tickers=sorted({item.ticker for item in report.items}),
+        credits=credits,
+    )
+    if report.status == ReportStatus.DONE:
+        total = sum((item.difference or Decimal(0) for item in report.items), Decimal(0))
+        out.total_difference = _money(total)
+    return out
+
+
+@router.get("/hindsight-reports", response_model=ReportListOut, response_model_exclude_unset=True)
+def list_reports(user_id: CurrentUser, reports: Reports) -> ReportListOut:
+    """The caller's reports, newest first (at most 50)."""
+    return ReportListOut(items=[_summary_out(report, name) for report, name in reports.list(user_id)])
 
 
 @router.get("/hindsight-reports/{report_id}", response_model=ReportOut, response_model_exclude_unset=True)

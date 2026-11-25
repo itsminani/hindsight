@@ -233,3 +233,22 @@ class LotPreviewOut(ApiModel):
     value: str
     value_on: date
     gain: str
+
+
+class ReportSummaryOut(ApiModel):
+    """One row of GET /hindsight-reports."""
+
+    id: str
+    portfolio_id: str
+    portfolio_name: str
+    status: str
+    created_at: datetime
+    tickers: list[str]
+    credits: int
+    total_difference: str | None = None
+
+
+class ReportListOut(ApiModel):
+    """GET /hindsight-reports response."""
+
+    items: list[ReportSummaryOut]

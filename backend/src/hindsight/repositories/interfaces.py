@@ -108,6 +108,10 @@ class ReportRepository(ABC):
         """Return the report with its items, or None."""
 
     @abstractmethod
+    def list_for_requester(self, user_id: str, limit: int) -> list[Report]:
+        """The reports this user requested, newest first, with their items."""
+
+    @abstractmethod
     def save_outcome(self, report: Report) -> None:
         """Write back a finished report: status, credits charged, failure reason, prices and results."""
 

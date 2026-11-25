@@ -313,6 +313,16 @@ class PostgresReportRepository(ReportRepository):
             ],
         )
 
+    def list_for_requester(self, user_id: str, limit: int) -> list[Report]:
+        """The user's reports, newest first (one query for the IDs, then each report with its items)."""
+        ids = self._s.scalars(
+            select(orm.Report.id)
+            .where(orm.Report.requested_by == user_id)
+            .order_by(orm.Report.created_at.desc(), orm.Report.id)
+            .limit(limit)
+        ).all()
+        return [self.get(report_id) for report_id in ids]
+
     def save_outcome(self, report: Report) -> None:
         """Update the report row and fill in each item's money values."""
         self._s.execute(
