@@ -8,6 +8,7 @@ from typing import Annotated
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from hindsight.api.rate_limit import RateLimiter
 from hindsight.service.auth import AuthService, TokenService
 from hindsight.service.errors import Unauthorized
 from hindsight.service.plans import PlanService
@@ -30,6 +31,11 @@ def _service(request: Request, name: str):
 def get_auth_service(request: Request) -> AuthService:
     """The AuthService built once in main.py."""
     return _service(request, "auth_service")
+
+
+def get_auth_limiter(request: Request) -> RateLimiter:
+    """The sign-in/sign-up rate limiter built once in main.py."""
+    return _service(request, "auth_limiter")
 
 
 def get_token_service(request: Request) -> TokenService:

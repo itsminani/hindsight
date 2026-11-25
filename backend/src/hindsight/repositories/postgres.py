@@ -29,6 +29,7 @@ from hindsight.domain.models import (
 from hindsight.repositories import orm
 from hindsight.repositories.db import Database
 from hindsight.repositories.interfaces import (
+    EmailAlreadyUsed,
     IdempotencyStore,
     JobQueue,
     KeyAlreadyUsed,
@@ -81,9 +82,18 @@ class PostgresUserRepository(UserRepository):
         return _to_user(row) if row else None
 
     def add(self, user: User) -> None:
-        """Insert a new user, with the email lower-cased."""
+        """Insert a new user, with the email lower-cased.
+
+        The unique constraint on email is the final judge: if a concurrent sign-up inserted the same
+        email first, it refuses this row and we raise EmailAlreadyUsed.
+        """
         self._s.add(orm.User(id=user.id, email=user.email.lower(), password_hash=user.password_hash))
-        self._s.flush()
+        try:
+            self._s.flush()
+        except IntegrityError as error:
+            if getattr(error.orig.diag, "constraint_name", None) == "uq_users_email":
+                raise EmailAlreadyUsed(user.email) from error
+            raise
 
 
 class PostgresPlanRepository(PlanRepository):

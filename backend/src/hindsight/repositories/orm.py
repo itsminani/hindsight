@@ -48,7 +48,7 @@ def _created_at() -> Mapped[datetime]:
 
 
 class User(Base):
-    """Someone who can sign in. Users are seeded; there is no sign-up endpoint for now."""
+    """Someone who can sign in. Created by POST /auth/signup (or the demo seed)."""
 
     __tablename__ = "users"
 

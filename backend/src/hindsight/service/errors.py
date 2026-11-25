@@ -73,6 +73,13 @@ class NotPlanOwner(ServiceError):
     title = "Only the plan owner can do this"
 
 
+class EmailTaken(ServiceError):
+    """Someone already signed up with this email."""
+
+    code = "email_taken"
+    title = "An account with this email already exists"
+
+
 class AlreadyMember(ServiceError):
     """The user already belongs to a shared plan."""
 

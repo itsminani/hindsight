@@ -24,6 +24,7 @@ _STATUS_FOR_CODE = {
     "idempotency_key_reuse": 409,
     "not_plan_owner": 403,
     "already_member": 409,
+    "email_taken": 409,
     "price_provider_unavailable": 503,
 }
 
@@ -31,14 +32,18 @@ _STATUS_FOR_CODE = {
 class ApiError(Exception):
     """Raised by the interface layer to send a specific Problem to the caller."""
 
-    def __init__(self, status: int, code: str, title: str, detail: str | None = None):
+    def __init__(
+        self, status: int, code: str, title: str, detail: str | None = None, headers: dict | None = None
+    ):
         """status: HTTP status (e.g. 402). code: stable error code (e.g. "insufficient_credits").
-        title: short summary. detail: optional human-readable explanation."""
+        title: short summary. detail: optional human-readable explanation.
+        headers: optional extra response headers (e.g. Retry-After)."""
         super().__init__(title)
         self.status = status
         self.code = code
         self.title = title
         self.detail = detail
+        self.headers = headers
 
 
 def problem(
@@ -68,7 +73,7 @@ def problem(
 
 async def _api_error(_: Request, exc: ApiError) -> JSONResponse:
     """Turn an ApiError raised by our code into its Problem response."""
-    return problem(exc.status, exc.code, exc.title, exc.detail)
+    return problem(exc.status, exc.code, exc.title, exc.detail, headers=exc.headers)
 
 
 async def _service_error(_: Request, exc: ServiceError) -> JSONResponse:

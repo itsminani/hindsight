@@ -36,6 +36,18 @@ def test_auth_errors(client):
     assert client.post("/auth/token", json={"email": "alice@example.com"}).status_code == 422
 
 
+def test_sign_up(client):
+    """A new account is signed in (201), the same email again is 409, a short password is 422."""
+    email = f"conformance-{uuid.uuid4().hex[:8]}@example.com"
+    created = client.post("/auth/signup", json={"email": email, "password": "conformance-passphrase"})
+    assert created.status_code == 201
+    token = {"Authorization": f"Bearer {created.json()['accessToken']}"}
+    assert client.get("/plans/me", headers=token).json()["creditsAvailable"] == 3
+    again = client.post("/auth/signup", json={"email": email, "password": "conformance-passphrase"})
+    assert again.status_code == 409
+    assert client.post("/auth/signup", json={"email": email, "password": "short"}).status_code == 422
+
+
 def test_unauthorized_everywhere(client):
     """Every protected operation without a token is a contract-shaped 401."""
     calls = [

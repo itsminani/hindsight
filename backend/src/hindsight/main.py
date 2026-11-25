@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from hindsight.api import auth, health, plans, portfolios, prices, reports
 from hindsight.api.errors import register_error_handlers
 from hindsight.api.middleware import RequestIdMiddleware
+from hindsight.api.rate_limit import RateLimiter
 from hindsight.config import Settings, get_settings
 from hindsight.integrations.factory import price_provider_from
 from hindsight.logging_setup import configure_logging
@@ -41,6 +42,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Hindsight API", version="1.0.0", lifespan=lifespan)
     # Without a database URL the app still starts (liveness works), but /health/ready says 503.
     app.state.database = database
+    app.state.auth_limiter = RateLimiter(settings.auth_attempts_per_minute, window_seconds=60)
     _wire_services(app, settings, database)
     app.add_middleware(RequestIdMiddleware)
     register_error_handlers(app)

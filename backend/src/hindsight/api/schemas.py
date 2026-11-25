@@ -29,6 +29,14 @@ class TokenRequest(RequestModel):
     password: str = Field(min_length=1)
 
 
+class SignupRequest(RequestModel):
+    """POST /auth/signup body. Passwords are 12 to 128 characters (long enough to resist guessing,
+    short enough that hashing one can't be used to slow the server down)."""
+
+    email: str = Field(min_length=3, max_length=254, pattern=r"^[^@\s]+@[^@\s]+$")
+    password: str = Field(min_length=12, max_length=128)
+
+
 class TokenResponse(ApiModel):
     """POST /auth/token 200 response."""
 

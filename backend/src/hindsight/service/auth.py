@@ -1,4 +1,4 @@
-"""Sign-in use case and access tokens (JWT).
+"""Sign-up and sign-in use cases, and access tokens (JWT).
 
 A token is a signed statement "this is user us_..., valid until <time>". The API checks the
 signature on every request, so it never needs to look up a session.
@@ -10,17 +10,35 @@ from datetime import UTC, datetime, timedelta
 
 import jwt
 
-from hindsight.repositories.interfaces import UnitOfWork
-from hindsight.service.errors import InvalidCredentials, Unauthorized
+from hindsight.domain.ids import new_id
+from hindsight.domain.models import Membership, Plan, PlanKind, Role, User
+from hindsight.repositories.interfaces import EmailAlreadyUsed, UnitOfWork
+from hindsight.service.errors import EmailTaken, InvalidCredentials, Unauthorized
 from hindsight.service.passwords import hash_password, verify_password
 
 ISSUER = "hindsight"
 AUDIENCE = "hindsight-api"
 ALGORITHM = "HS256"
 
+# Credits on the personal plan of every new account, enough to try a few reports.
+STARTER_CREDITS = 3
+
 # Checked when the email is unknown, so a wrong email takes as long as a wrong password
 # (otherwise response times would reveal which emails have accounts).
 _DUMMY_HASH = hash_password("timing-equalizer-not-a-real-password")
+
+
+def open_account(uow: UnitOfWork, email: str, password_hash: str, credits: int) -> User:
+    """Create a user with their own personal plan (as owner), inside the caller's transaction.
+
+    Raises EmailAlreadyUsed if the email is taken. The caller commits.
+    """
+    user = User(id=new_id("user"), email=email.strip().lower(), password_hash=password_hash)
+    uow.users.add(user)
+    plan = Plan(new_id("plan"), user.id, PlanKind.PERSONAL, credits_available=credits, credits_held=0)
+    uow.plans.add(plan)
+    uow.plans.set_membership(Membership(user.id, plan.id, Role.OWNER))
+    return user
 
 
 @dataclass(frozen=True)
@@ -72,7 +90,7 @@ class TokenService:
 
 
 class AuthService:
-    """Use case: exchange an email and password for an access token."""
+    """Use cases: create an account, and exchange an email and password for an access token."""
 
     def __init__(self, uow_factory: Callable[[], UnitOfWork], tokens: TokenService) -> None:
         """uow_factory: makes a new unit of work per call. tokens: the token service."""
@@ -88,4 +106,21 @@ class AuthService:
             raise InvalidCredentials()
         if not verify_password(user.password_hash, password):
             raise InvalidCredentials()
+        return self._tokens.issue(user.id)
+
+    def sign_up(self, email: str, password: str) -> AccessToken:
+        """Create an account with a personal plan and starter credits, and sign it in.
+
+        Raises EmailTaken if the email already has an account, including when two sign-ups for the
+        same email race: the database's unique constraint lets only one of them commit.
+        """
+        password_hash = hash_password(password)  # slow on purpose (Argon2), so do it outside the transaction
+        with self._uow_factory() as uow:
+            if uow.users.get_by_email(email.strip()) is not None:
+                raise EmailTaken()
+            try:
+                user = open_account(uow, email, password_hash, STARTER_CREDITS)
+            except EmailAlreadyUsed as error:
+                raise EmailTaken() from error
+            uow.commit()
         return self._tokens.issue(user.id)

@@ -20,7 +20,7 @@ from hindsight.domain.models import (
 
 
 class UserRepository(ABC):
-    """Home of users (seeded; there is no sign-up)."""
+    """Home of users (created by sign-up or by the demo seed)."""
 
     @abstractmethod
     def get(self, user_id: str) -> User | None:
@@ -32,7 +32,7 @@ class UserRepository(ABC):
 
     @abstractmethod
     def add(self, user: User) -> None:
-        """Store a new user."""
+        """Store a new user. Raises EmailAlreadyUsed if another user already has this email."""
 
 
 class PlanRepository(ABC):
@@ -148,6 +148,10 @@ class IdempotencyStore(ABC):
     @abstractmethod
     def put(self, user_id: str, key: str, response: StoredResponse) -> None:
         """Save the response for this user's key. Raises KeyAlreadyUsed if it is already taken."""
+
+
+class EmailAlreadyUsed(Exception):
+    """Another user already has this email (for example, two sign-ups raced for the same address)."""
 
 
 class KeyAlreadyUsed(Exception):

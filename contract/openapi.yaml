@@ -22,10 +22,12 @@ info:
     | `not_plan_owner` | 403 | no |
     | `not_found` | 404 | no |
     | `idempotency_key_reuse` | 409 | no, use a new key |
+    | `email_taken` | 409 | no, sign in instead |
     | `already_member` | 409 | no |
     | `validation_error` | 422 | no, fix the request |
     | `idempotency_key_required` | 422 | no, add the header |
     | `position_not_sold` | 422 | no |
+    | `rate_limited` | 429 | yes, after `Retry-After` seconds |
     | `internal_error` | 500 | yes, with backoff |
     | `price_provider_unavailable` | 503 | yes, with backoff |
 servers:
@@ -98,6 +100,35 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
         "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /auth/signup:
+    post:
+      tags: [auth]
+      operationId: createAccount
+      summary: Create an account (with a personal plan and starter credits) and get an access token.
+      description: |
+        The new user is signed in straight away: the response is the same as POST /auth/token.
+        Every new account gets a personal plan with 3 starter credits.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SignupRequest" }
+      responses:
+        "201":
+          description: Account created and signed in.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TokenResponse" }
+        "409":
+          description: An account with this email already exists (`email_taken`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/RateLimited" }
 
   /portfolios:
     get:
@@ -354,6 +385,9 @@ components:
     Location:
       description: URL of the created or accepted resource.
       schema: { type: string }
+    RetryAfter:
+      description: Seconds to wait before trying again.
+      schema: { type: integer, minimum: 1 }
 
   responses:
     Unauthorized:
@@ -370,6 +404,13 @@ components:
           schema: { $ref: "#/components/schemas/Problem" }
     NotPlanOwner:
       description: Only the plan owner can do this (`not_plan_owner`).
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    RateLimited:
+      description: Too many attempts from this caller; wait and retry (`rate_limited`).
+      headers:
+        Retry-After: { $ref: "#/components/headers/RetryAfter" }
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
@@ -474,6 +515,21 @@ components:
         password:
           type: string
           minLength: 1
+    SignupRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          examples: ["dana@example.com"]
+        password:
+          type: string
+          minLength: 12
+          maxLength: 128
+          description: At least 12 characters. A long passphrase is best.
     TokenResponse:
       type: object
       additionalProperties: false

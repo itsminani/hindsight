@@ -24,6 +24,7 @@ from hindsight.domain.models import Membership, Plan, PlanKind, Portfolio, Posit
 from hindsight.repositories.db import Database
 from hindsight.repositories.orm import Base
 from hindsight.repositories.postgres import PostgresUnitOfWork
+from hindsight.service.auth import open_account
 from hindsight.service.passwords import hash_password
 
 # (ticker, shares, buy_date, sell_date or None if still held)
@@ -66,18 +67,6 @@ def _reset(database: Database) -> None:
         conn.execute(text(f"TRUNCATE {tables} CASCADE"))
 
 
-def _add_user_with_personal_plan(
-    uow: PostgresUnitOfWork, email: str, password_hash: str, credits: int
-) -> User:
-    """Create a user and their personal plan, and put them on it as owner."""
-    user = User(id=new_id("user"), email=email, password_hash=password_hash)
-    uow.users.add(user)
-    personal = Plan(new_id("plan"), user.id, PlanKind.PERSONAL, credits_available=credits, credits_held=0)
-    uow.plans.add(personal)
-    uow.plans.set_membership(Membership(user.id, personal.id, Role.OWNER))
-    return user
-
-
 def _add_portfolios(uow: PostgresUnitOfWork, owner: User, portfolios: dict) -> None:
     """Create the owner's portfolios with their positions."""
     for name, rows in portfolios.items():
@@ -94,9 +83,9 @@ def seed(database: Database, password: str) -> bool:
             return False
         password_hash = hash_password(password)  # one hash for everyone: Argon2 is slow on purpose
 
-        alice = _add_user_with_personal_plan(uow, "alice@example.com", password_hash, credits=3)
-        bob = _add_user_with_personal_plan(uow, "bob@example.com", password_hash, credits=3)
-        carol = _add_user_with_personal_plan(uow, "carol@example.com", password_hash, credits=1)
+        alice = open_account(uow, "alice@example.com", password_hash, credits=3)
+        bob = open_account(uow, "bob@example.com", password_hash, credits=3)
+        carol = open_account(uow, "carol@example.com", password_hash, credits=1)
 
         family = Plan(new_id("plan"), alice.id, PlanKind.SHARED, credits_available=10, credits_held=0)
         uow.plans.add(family)
