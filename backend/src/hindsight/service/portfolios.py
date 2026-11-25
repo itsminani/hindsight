@@ -12,9 +12,10 @@ from hindsight.service.errors import InvalidInput, NotFound
 class PortfolioService:
     """Use cases on portfolios. Every method takes the caller's user ID and enforces ownership."""
 
-    def __init__(self, uow_factory: Callable[[], UnitOfWork]) -> None:
-        """uow_factory: makes a new unit of work (one transaction) per call."""
+    def __init__(self, uow_factory: Callable[[], UnitOfWork], today: date | None = None) -> None:
+        """uow_factory: makes a new unit of work (one transaction) per call. today: fixed date for tests."""
         self._uow_factory = uow_factory
+        self._today = today
 
     def list(self, user_id: str) -> list[Portfolio]:
         """The caller's portfolios, with their positions."""
@@ -43,15 +44,22 @@ class PortfolioService:
         sell_date: date | None,
     ) -> Position:
         """Add a position to the caller's portfolio."""
-        try:
-            position = Position(new_id("position"), ticker, shares, buy_date, sell_date)
-        except ValueError as error:
-            raise InvalidInput(str(error)) from error
+        position = new_position(ticker, shares, buy_date, sell_date, self._today or date.today())
         with self._uow_factory() as uow:
             owned_portfolio(uow, user_id, portfolio_id)
             uow.portfolios.add_position(portfolio_id, position)
             uow.commit()
         return position
+
+
+def new_position(ticker: str, shares: int, buy_date: date, sell_date: date | None, today: date) -> Position:
+    """A valid new Position, or InvalidInput (422). Nobody can buy or sell in the future."""
+    if buy_date > today or (sell_date is not None and sell_date > today):
+        raise InvalidInput("Dates can't be in the future")
+    try:
+        return Position(new_id("position"), ticker, shares, buy_date, sell_date)
+    except ValueError as error:
+        raise InvalidInput(str(error)) from error
 
 
 def owned_portfolio(uow: UnitOfWork, user_id: str, portfolio_id: str) -> Portfolio:

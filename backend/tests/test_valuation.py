@@ -180,3 +180,53 @@ def test_valuation_of_someone_elses_portfolio_is_404(api):
     pid = api.get("/portfolios", headers=alice).json()["items"][0]["id"]
     assert api.get(f"/portfolios/{pid}/valuation", headers=bob).status_code == 404
     assert api.get(f"/portfolios/{pid}/valuation").status_code == 401
+
+
+# ---------- lot preview (the add-lot form) ----------
+
+
+def test_preview_shows_what_a_lot_would_be_worth(api):
+    alice = sign_in(api, "alice@example.com")
+    query = {"shares": 10, "buyDate": "2020-01-04"}  # a Saturday: priced at Friday's close
+    response = api.get("/tickers/AAPL/lot-value", params=query, headers=alice)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["priceSource"] == "demo"
+    assert body["sellDate"] is None
+    assert Decimal(body["cost"]) == 10 * Decimal(body["boughtAt"])
+    assert Decimal(body["gain"]) == Decimal(body["value"]) - Decimal(body["cost"])
+
+    sold = api.get(
+        "/tickers/AAPL/lot-value", params={**query, "sellDate": "2021-01-04"}, headers=alice
+    ).json()
+    assert sold["valueOn"] == "2021-01-04"
+
+
+@pytest.mark.parametrize(
+    ("ticker", "params", "status"),
+    [
+        ("ZZZZ", {"shares": 1, "buyDate": "2020-01-02"}, 404),  # unknown ticker
+        ("AAPL", {"shares": 1, "buyDate": "2999-01-02"}, 422),  # in the future
+        ("AAPL", {"shares": 1, "buyDate": "2020-01-02", "sellDate": "2019-01-02"}, 422),  # sold before bought
+        ("AAPL", {"shares": 0, "buyDate": "2020-01-02"}, 422),
+        ("AAPL", {"buyDate": "2020-01-02"}, 422),
+    ],
+)
+def test_preview_errors(api, ticker, params, status):
+    alice = sign_in(api, "alice@example.com")
+    assert api.get(f"/tickers/{ticker}/lot-value", params=params, headers=alice).status_code == status
+
+
+def test_preview_needs_a_signed_in_user(api):
+    assert (
+        api.get("/tickers/AAPL/lot-value", params={"shares": 1, "buyDate": "2020-01-02"}).status_code == 401
+    )
+
+
+def test_lots_cannot_be_bought_in_the_future(api):
+    alice = sign_in(api, "alice@example.com")
+    pid = api.get("/portfolios", headers=alice).json()["items"][0]["id"]
+    lot = {"ticker": "AAPL", "shares": 1, "buyDate": "2999-01-02", "sellDate": None}
+    response = api.post(f"/portfolios/{pid}/positions", json=lot, headers=alice)
+    assert response.status_code == 422
+    assert response.json()["code"] == "validation_error"

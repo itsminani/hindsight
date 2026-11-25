@@ -320,6 +320,49 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
 
+  /tickers/{ticker}/lot-value:
+    parameters:
+      - name: ticker
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/Ticker" }
+    get:
+      tags: [prices]
+      operationId: previewLotValue
+      summary: What a lot would have cost and be worth, before adding it (free, nothing is saved).
+      parameters:
+        - name: shares
+          in: query
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: buyDate
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: sellDate
+          in: query
+          required: false
+          description: Leave out for shares still held.
+          schema: { type: string, format: date }
+      responses:
+        "200":
+          description: The lot's cost, value and gain.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LotPreview" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404":
+          description: Unknown ticker (`not_found`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "503":
+          description: The price provider is unreachable right now (`price_provider_unavailable`); retry later.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
   /plans/me:
     get:
       tags: [plans]
@@ -738,6 +781,28 @@ components:
           type: string
           format: date
           description: The sale day for sold lots, or the latest trading day for lots still held.
+        gain: { $ref: "#/components/schemas/Money" }
+    LotPreview:
+      type: object
+      additionalProperties: false
+      required: [ticker, shares, buyDate, sellDate, priceSource, boughtAt, cost, value, valueOn, gain]
+      properties:
+        ticker: { $ref: "#/components/schemas/Ticker" }
+        shares: { type: integer, minimum: 1 }
+        buyDate: { type: string, format: date }
+        sellDate: { type: ["string", "null"], format: date }
+        priceSource:
+          type: string
+          enum: [demo, tiingo]
+        boughtAt:
+          $ref: "#/components/schemas/Money"
+          description: Price per share on the buy day.
+        cost: { $ref: "#/components/schemas/Money" }
+        value: { $ref: "#/components/schemas/Money" }
+        valueOn:
+          type: string
+          format: date
+          description: The sale day, or the latest trading day for shares still held.
         gain: { $ref: "#/components/schemas/Money" }
     PriceHistory:
       type: object

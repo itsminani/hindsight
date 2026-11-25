@@ -218,3 +218,18 @@ class PortfolioValuationOut(ApiModel):
     gain: str
     lots: list[LotValuationOut]
     history: list[ValuePointOut]
+
+
+class LotPreviewOut(ApiModel):
+    """GET /tickers/{ticker}/lot-value response."""
+
+    ticker: str
+    shares: int
+    buy_date: date
+    sell_date: date | None
+    price_source: str
+    bought_at: str
+    cost: str
+    value: str
+    value_on: date
+    gain: str
