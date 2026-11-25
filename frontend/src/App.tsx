@@ -23,7 +23,8 @@ export function App() {
       <Toaster position="bottom-center" />
       <BrowserRouter>
         <Routes>
-          <Route path="/signin" element={<SignInPage />} />
+          <Route path="/signin" element={<SignInPage key="signin" />} />
+          <Route path="/signup" element={<SignInPage key="signup" mode="signup" />} />
           <Route element={<RequireSignIn />}>
             <Route element={<Shell />}>
               <Route index element={<Navigate to="/portfolios" replace />} />

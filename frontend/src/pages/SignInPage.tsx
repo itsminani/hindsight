@@ -1,11 +1,18 @@
 import { type FormEvent, useState } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { api, describeProblem } from "../api/client";
 import { Logo } from "../components/ui";
 import { rememberSignIn } from "../lib/session";
 
-/** Sign in: email + password -> POST /auth/token, then into the app. */
-export function SignInPage() {
+/** Minimum password length for new accounts (the contract says the same). */
+const MIN_PASSWORD = 12;
+
+/**
+ * Sign in (POST /auth/token) or create an account (POST /auth/signup), then into the app.
+ * Both return the same token, so one form serves both; `mode` picks the wording and the endpoint.
+ */
+export function SignInPage({ mode = "signin" }: { mode?: "signin" | "signup" }) {
+  const signingUp = mode === "signup";
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -17,7 +24,9 @@ export function SignInPage() {
     event.preventDefault();
     setBusy(true);
     setError(null);
-    const { data, error: problem } = await api.POST("/auth/token", { body: { email, password } });
+    const { data, error: problem } = signingUp
+      ? await api.POST("/auth/signup", { body: { email, password } })
+      : await api.POST("/auth/token", { body: { email, password } });
     setBusy(false);
     if (!data) return setError(describeProblem(problem));
     rememberSignIn(email, data.accessToken);
@@ -56,9 +65,9 @@ export function SignInPage() {
       <section className="auth-form">
         <form onSubmit={submit}>
           <div>
-            <h1>Welcome back</h1>
+            <h1>{signingUp ? "Create your account" : "Welcome back"}</h1>
             <p className="muted" style={{ marginTop: 6 }}>
-              Sign in to your Hindsight account.
+              {signingUp ? "Free to start: you get 3 report credits." : "Sign in to your Hindsight account."}
             </p>
           </div>
           <div className="field">
@@ -79,19 +88,35 @@ export function SignInPage() {
               id="password"
               className="input"
               type="password"
-              autoComplete="current-password"
+              autoComplete={signingUp ? "new-password" : "current-password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
+            {signingUp && (
+              <span className="small muted">
+                At least {MIN_PASSWORD} characters. A short phrase is easiest to remember.
+              </span>
+            )}
           </div>
           {error && <p className="error-text">{error}</p>}
           <button
             className="btn primary"
             style={{ justifyContent: "center" }}
-            disabled={busy || !email || !password}
+            disabled={busy || !email || !password || (signingUp && password.length < MIN_PASSWORD)}
           >
-            {busy ? "Signing in…" : "Sign in"}
+            {signingUp ? (busy ? "Creating account…" : "Create account") : busy ? "Signing in…" : "Sign in"}
           </button>
+          <p className="small muted" style={{ textAlign: "center" }}>
+            {signingUp ? (
+              <>
+                Already have an account? <Link to="/signin">Sign in</Link>
+              </>
+            ) : (
+              <>
+                New to Hindsight? <Link to="/signup">Create an account</Link>
+              </>
+            )}
+          </p>
         </form>
       </section>
     </div>
