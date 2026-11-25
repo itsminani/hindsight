@@ -4,10 +4,21 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response, status
 
-from hindsight.api.deps import CurrentUser, get_portfolio_service
-from hindsight.api.schemas import PortfolioCreate, PortfolioList, PortfolioOut, PositionCreate, PositionOut
+from hindsight.api.deps import CurrentUser, get_portfolio_service, get_valuation_service
+from hindsight.api.schemas import (
+    LotValuationOut,
+    PortfolioCreate,
+    PortfolioList,
+    PortfolioOut,
+    PortfolioValuationOut,
+    PositionCreate,
+    PositionOut,
+    ValuePointOut,
+)
 from hindsight.domain.models import Portfolio, Position
+from hindsight.domain.valuation import LotValue
 from hindsight.service.portfolios import PortfolioService
+from hindsight.service.valuation import ValuationService
 
 router = APIRouter(prefix="/portfolios", tags=["portfolios"])
 Portfolios = Annotated[PortfolioService, Depends(get_portfolio_service)]
@@ -65,3 +76,50 @@ def add_position(
         user_id, portfolio_id, body.ticker, body.shares, body.buy_date, body.sell_date
     )
     return _position_out(position)
+
+
+def _money(amount) -> str | None:
+    """Decimal -> "1234.50" (or None when there is no amount)."""
+    return None if amount is None else f"{amount:.2f}"
+
+
+def _lot_out(lot: LotValue) -> LotValuationOut:
+    """Domain LotValue -> response body (money as strings, absent when unpriced)."""
+    p = lot.position
+    out = LotValuationOut(
+        position_id=p.id,
+        ticker=p.ticker,
+        shares=p.shares,
+        buy_date=p.buy_date,
+        sell_date=p.sell_date,
+        priced=lot.priced,
+    )
+    if lot.priced:
+        out.bought_at, out.cost, out.value = _money(lot.bought_at), _money(lot.cost), _money(lot.value)
+        out.value_on, out.gain = lot.value_on, _money(lot.gain)
+    return out
+
+
+@router.get(
+    "/{portfolio_id}/valuation",
+    response_model=PortfolioValuationOut,
+    response_model_exclude_unset=True,  # unpriced lots have no money fields at all
+    response_model_by_alias=True,
+)
+def get_valuation(
+    portfolio_id: str,
+    user_id: CurrentUser,
+    valuations: Annotated[ValuationService, Depends(get_valuation_service)],
+) -> PortfolioValuationOut:
+    """Cost, current value and weekly history of the caller's portfolio (404 if not theirs)."""
+    valuation = valuations.value(user_id, portfolio_id)
+    result = valuation.result
+    return PortfolioValuationOut(
+        portfolio_id=valuation.portfolio_id,
+        price_source=valuation.source.value,
+        cost=_money(result.cost),
+        value=_money(result.value),
+        gain=_money(result.gain),
+        lots=[_lot_out(lot) for lot in result.lots],
+        history=[ValuePointOut(date=day, value=_money(value)) for day, value in result.history],
+    )

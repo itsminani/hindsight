@@ -8,6 +8,7 @@ from abc import ABC, abstractmethod
 from typing import Self
 
 from hindsight.domain.models import (
+    CachedBars,
     Job,
     Membership,
     Plan,
@@ -154,6 +155,18 @@ class EmailAlreadyUsed(Exception):
     """Another user already has this email (for example, two sign-ups raced for the same address)."""
 
 
+class PriceCacheRepository(ABC):
+    """Home of the cached daily prices (copies of the provider's answers)."""
+
+    @abstractmethod
+    def get(self, ticker: str, source: str) -> CachedBars | None:
+        """Return the cached bars for this ticker from this provider, or None."""
+
+    @abstractmethod
+    def put(self, cached: CachedBars) -> None:
+        """Store these bars, replacing any older copy for the same ticker and provider."""
+
+
 class KeyAlreadyUsed(Exception):
     """Another request saved a response for the same Idempotency-Key first (a concurrent retry)."""
 
@@ -175,6 +188,7 @@ class UnitOfWork(ABC):
     reports: ReportRepository
     jobs: JobQueue
     idempotency: IdempotencyStore
+    price_cache: PriceCacheRepository
 
     @abstractmethod
     def __enter__(self) -> Self:

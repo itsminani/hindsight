@@ -1,0 +1,182 @@
+"""Portfolio valuation: the money math, the price cache, and GET /portfolios/{id}/valuation."""
+
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+
+import pytest
+
+from hindsight.domain.models import Position as Lot
+from hindsight.domain.models import PriceBar, PriceSource
+from hindsight.domain.valuation import bar_on, value_lot, value_portfolio
+from hindsight.integrations.interfaces import PriceProvider, ProviderUnavailable
+from hindsight.repositories.db import Database
+from hindsight.repositories.postgres import PostgresUnitOfWork
+from hindsight.service.price_cache import FRESH_FOR, CachedPriceProvider
+from tests.conftest import sign_in
+
+
+def _bar(day: str, close: str, adj: str | None = None) -> PriceBar:
+    """A price bar; adjusted close defaults to the close."""
+    return PriceBar(date.fromisoformat(day), Decimal(close), Decimal(adj or close))
+
+
+# Fri Jan 5 and Mon Jan 8 2024; a 2-for-1 split later halves the adjusted price of old days.
+BARS = [
+    _bar("2024-01-05", "100.00", "50.00"),
+    _bar("2024-01-08", "110.00", "55.00"),
+    _bar("2024-06-03", "70.00"),
+]
+
+
+# ---------- money math (domain, no database) ----------
+
+
+def test_bar_on_uses_the_previous_trading_day_or_the_first_one():
+    assert bar_on(BARS, date(2024, 1, 6)).day == date(2024, 1, 5)  # Saturday -> Friday
+    assert bar_on(BARS, date(2024, 1, 8)).day == date(2024, 1, 8)
+    assert bar_on(BARS, date(2023, 12, 1)).day == date(2024, 1, 5)  # before any data -> first day
+    assert bar_on([], date(2024, 1, 8)) is None
+
+
+def test_a_held_lot_grows_with_the_adjusted_price():
+    lot = value_lot(Lot("ps_1", "ACME", 10, date(2024, 1, 5), None), BARS)
+    assert lot.bought_at == Decimal("100.00")
+    assert lot.cost == Decimal("1000.00")
+    # 10 shares became 20 after the split; 20 x 70 = 1400 (= 1000 x 70 / 50).
+    assert lot.value == Decimal("1400.00")
+    assert lot.gain == Decimal("400.00")
+    assert lot.value_on == date(2024, 6, 3)
+
+
+def test_a_sold_lot_is_worth_what_the_sale_brought_in():
+    lot = value_lot(Lot("ps_1", "ACME", 10, date(2024, 1, 5), date(2024, 1, 8)), BARS)
+    assert (lot.cost, lot.value, lot.gain) == (Decimal("1000.00"), Decimal("1100.00"), Decimal("100.00"))
+    assert lot.value_on == date(2024, 1, 8)
+
+
+def test_a_lot_without_prices_is_unpriced_and_left_out_of_totals():
+    lots = [Lot("ps_1", "ACME", 10, date(2024, 1, 5), None), Lot("ps_2", "ZZZZ", 5, date(2024, 1, 5), None)]
+    result = value_portfolio(lots, {"ACME": BARS}, today=date(2024, 6, 3))
+    assert [lot.priced for lot in result.lots] == [True, False]
+    assert (result.cost, result.value, result.gain) == (
+        Decimal("1000.00"),
+        Decimal("1400.00"),
+        Decimal("400.00"),
+    )
+
+
+def test_history_counts_only_what_was_held_each_week():
+    lots = [Lot("ps_1", "ACME", 10, date(2024, 1, 5), date(2024, 1, 8))]
+    result = value_portfolio(lots, {"ACME": BARS}, today=date(2024, 1, 19))
+    assert result.history == [
+        (date(2024, 1, 5), Decimal("1000.00")),  # held on Friday of the first week
+        (date(2024, 1, 12), Decimal("0.00")),  # sold on Monday the 8th
+        (date(2024, 1, 19), Decimal("0.00")),
+    ]
+
+
+def test_an_empty_portfolio_is_worth_nothing():
+    result = value_portfolio([], {}, today=date(2024, 1, 19))
+    assert (result.cost, result.value, result.history) == (Decimal(0), Decimal(0), [])
+
+
+# ---------- price cache (service + real PostgreSQL) ----------
+
+
+class CountingProvider(PriceProvider):
+    """A fake provider that counts calls and can be switched off."""
+
+    source = PriceSource.DEMO
+
+    def __init__(self) -> None:
+        """Start with no calls and the provider up."""
+        self.calls = 0
+        self.down = False
+
+    def daily_bars(self, ticker: str, start: date, end: date) -> list[PriceBar]:
+        """The fixed BARS between start and end, unless the provider is down."""
+        self.calls += 1
+        if self.down:
+            raise ProviderUnavailable("down")
+        return [b for b in BARS if start <= b.day <= end]
+
+
+@pytest.fixture
+def cache_setup(clean_database: Database):
+    """A cached provider over a counting fake, with a clock the test can move."""
+    provider = CountingProvider()
+    clock = {"now": datetime(2024, 6, 3, 12, tzinfo=UTC)}
+    cached = CachedPriceProvider(provider, lambda: PostgresUnitOfWork(clean_database), lambda: clock["now"])
+    return provider, cached, clock
+
+
+def test_cache_answers_repeat_requests_without_calling_the_provider(cache_setup):
+    provider, cached, _ = cache_setup
+    first = cached.daily_bars("ACME", date(2024, 1, 1), date(2024, 6, 3))
+    again = cached.daily_bars("ACME", date(2024, 1, 6), date(2024, 6, 3))  # a narrower range
+    assert provider.calls == 1
+    assert first == BARS
+    assert again == BARS[1:]
+
+
+def test_cache_asks_again_when_old_or_too_short(cache_setup):
+    provider, cached, clock = cache_setup
+    cached.daily_bars("ACME", date(2024, 1, 6), date(2024, 6, 3))
+    cached.daily_bars("ACME", date(2024, 1, 1), date(2024, 6, 3))  # starts earlier than the cache
+    assert provider.calls == 2
+    clock["now"] += FRESH_FOR + timedelta(minutes=1)
+    cached.daily_bars("ACME", date(2024, 1, 1), date(2024, 6, 3))  # too old
+    assert provider.calls == 3
+
+
+def test_cache_serves_stale_prices_when_the_provider_is_down(cache_setup):
+    provider, cached, clock = cache_setup
+    cached.daily_bars("ACME", date(2024, 1, 1), date(2024, 6, 3))
+    provider.down = True
+    clock["now"] += FRESH_FOR * 2
+    assert cached.daily_bars("ACME", date(2024, 1, 1), date(2024, 6, 3)) == BARS  # stale beats nothing
+    with pytest.raises(ProviderUnavailable):
+        cached.daily_bars("OTHER", date(2024, 1, 1), date(2024, 6, 3))  # nothing cached: the error stands
+
+
+# ---------- the endpoint ----------
+
+
+def test_valuation_of_a_seeded_portfolio(api):
+    alice = sign_in(api, "alice@example.com")
+    portfolio = next(
+        p for p in api.get("/portfolios", headers=alice).json()["items"] if p["name"] == "Dividend picks"
+    )
+    response = api.get(f"/portfolios/{portfolio['id']}/valuation", headers=alice)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["priceSource"] == "demo"
+    lots = {lot["ticker"]: lot for lot in body["lots"]}
+    assert set(lots) == {"KO", "JNJ"}
+    assert all(lot["priced"] for lot in body["lots"])
+    total = sum(Decimal(lot["value"]) for lot in body["lots"])
+    assert Decimal(body["value"]) == total
+    assert Decimal(body["gain"]) == Decimal(body["value"]) - Decimal(body["cost"])
+    assert body["history"][0]["date"] <= "2016-08-05"  # starts the week JNJ was bought
+    assert lots["KO"]["valueOn"] == "2021-09-01"  # KO was sold that day (a Wednesday)
+
+
+def test_valuation_marks_unknown_tickers_unpriced(api):
+    alice = sign_in(api, "alice@example.com")
+    pid = api.post("/portfolios", json={"name": "Mixed"}, headers=alice).json()["id"]
+    for ticker in ("AAPL", "ZZZZ"):  # demo prices know no ZZ tickers
+        lot = {"ticker": ticker, "shares": 3, "buyDate": "2020-01-02", "sellDate": None}
+        api.post(f"/portfolios/{pid}/positions", json=lot, headers=alice)
+    body = api.get(f"/portfolios/{pid}/valuation", headers=alice).json()
+    lots = {lot["ticker"]: lot for lot in body["lots"]}
+    assert lots["AAPL"]["priced"] is True
+    assert lots["ZZZZ"]["priced"] is False
+    assert "value" not in lots["ZZZZ"]
+    assert body["value"] == lots["AAPL"]["value"]  # the unpriced lot is left out of the total
+
+
+def test_valuation_of_someone_elses_portfolio_is_404(api):
+    alice, bob = sign_in(api, "alice@example.com"), sign_in(api, "bob@example.com")
+    pid = api.get("/portfolios", headers=alice).json()["items"][0]["id"]
+    assert api.get(f"/portfolios/{pid}/valuation", headers=bob).status_code == 404
+    assert api.get(f"/portfolios/{pid}/valuation").status_code == 401

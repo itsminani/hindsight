@@ -15,6 +15,7 @@ from hindsight.service.plans import PlanService
 from hindsight.service.portfolios import PortfolioService
 from hindsight.service.prices import PriceService
 from hindsight.service.reports import ReportService
+from hindsight.service.valuation import ValuationService
 
 # auto_error=False: we send our own Problem response instead of FastAPI's default 403.
 _bearer = HTTPBearer(auto_error=False)
@@ -46,6 +47,11 @@ def get_token_service(request: Request) -> TokenService:
 def get_portfolio_service(request: Request) -> PortfolioService:
     """The PortfolioService built once in main.py."""
     return _service(request, "portfolio_service")
+
+
+def get_valuation_service(request: Request) -> ValuationService:
+    """The ValuationService built once in main.py."""
+    return _service(request, "valuation_service")
 
 
 def get_report_service(request: Request) -> ReportService:

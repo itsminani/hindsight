@@ -189,3 +189,21 @@ class Job(Base):
     run_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error: Mapped[str | None] = mapped_column(Text)
+
+
+class PriceCache(Base):
+    """The last answer from the price provider for one ticker, so we don't ask again every request.
+
+    One row per (ticker, source): the daily bars as JSON, the date range they cover, and when they
+    were fetched. The service decides when a row is too old (see service/price_cache.py).
+    """
+
+    __tablename__ = "price_cache"
+    __table_args__ = (CheckConstraint("source IN ('demo', 'tiingo')", name="source"),)
+
+    ticker: Mapped[str] = mapped_column(Text, primary_key=True)
+    source: Mapped[str] = mapped_column(Text, primary_key=True)
+    start_day: Mapped[date] = mapped_column(Date)
+    end_day: Mapped[date] = mapped_column(Date)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    bars: Mapped[list] = mapped_column(JSONB)  # [["2024-01-02", "185.64", "184.12"], ...]

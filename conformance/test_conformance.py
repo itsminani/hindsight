@@ -48,10 +48,18 @@ def test_sign_up(client):
     assert client.post("/auth/signup", json={"email": email, "password": "short"}).status_code == 422
 
 
+def test_portfolio_valuation(client, alice, bob):
+    """The valuation of your own portfolio matches the contract; someone else's is 404."""
+    pid = client.get("/portfolios", headers=alice).json()["items"][0]["id"]
+    body = client.get(f"/portfolios/{pid}/valuation", headers=alice).json()
+    assert body["portfolioId"] == pid
+    assert client.get(f"/portfolios/{pid}/valuation", headers=bob).status_code == 404
+
+
 def test_unauthorized_everywhere(client):
     """Every protected operation without a token is a contract-shaped 401."""
     calls = [
-        ("GET", "/portfolios"), ("POST", "/portfolios"), ("GET", "/portfolios/pf_x"),
+        ("GET", "/portfolios"), ("POST", "/portfolios"), ("GET", "/portfolios/pf_x"), ("GET", "/portfolios/pf_x/valuation"),
         ("POST", "/portfolios/pf_x/positions"), ("POST", "/portfolios/pf_x/hindsight-reports"),
         ("GET", "/hindsight-reports/rp_x"), ("GET", "/plans/me"), ("POST", "/plans/me/members"),
         ("GET", "/tickers/AAPL/prices?from=2024-01-01"),

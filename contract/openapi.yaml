@@ -178,6 +178,27 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /portfolios/{portfolioId}/valuation:
+    parameters:
+      - $ref: "#/components/parameters/PortfolioId"
+    get:
+      tags: [portfolios]
+      operationId: getPortfolioValuation
+      summary: What a portfolio cost, what it is worth now, and its value week by week.
+      description: |
+        Free (no credits). For each lot: the cost (shares x the close on the buy day), the value
+        (still held: today's value, split- and dividend-adjusted; sold: what the sale brought in),
+        and the gain. A lot whose prices are unavailable (unknown ticker, provider down with nothing
+        cached) has `priced: false` and is left out of the totals, so the rest still shows.
+      responses:
+        "200":
+          description: The valuation.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PortfolioValuation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /portfolios/{portfolioId}/positions:
     parameters:
       - $ref: "#/components/parameters/PortfolioId"
@@ -664,6 +685,60 @@ components:
       description: |
         Where the prices came from: `tiingo` (real market data) or `demo` (generated prices for
         demonstrations, never real). Null while the report is pending.
+    PortfolioValuation:
+      type: object
+      additionalProperties: false
+      required: [portfolioId, priceSource, cost, value, gain, lots, history]
+      properties:
+        portfolioId: { $ref: "#/components/schemas/PortfolioId" }
+        priceSource:
+          type: string
+          enum: [demo, tiingo]
+        cost:
+          $ref: "#/components/schemas/Money"
+          description: What the priced lots cost in total.
+        value:
+          $ref: "#/components/schemas/Money"
+          description: Lots still held at today's value, plus what the sold lots brought in.
+        gain:
+          $ref: "#/components/schemas/Money"
+          description: value - cost.
+        lots:
+          type: array
+          items: { $ref: "#/components/schemas/LotValuation" }
+        history:
+          type: array
+          description: Value of the lots held at the end of each week, oldest first.
+          items:
+            type: object
+            additionalProperties: false
+            required: [date, value]
+            properties:
+              date: { type: string, format: date }
+              value: { $ref: "#/components/schemas/Money" }
+    LotValuation:
+      type: object
+      additionalProperties: false
+      required: [positionId, ticker, shares, buyDate, sellDate, priced]
+      properties:
+        positionId: { $ref: "#/components/schemas/PositionId" }
+        ticker: { $ref: "#/components/schemas/Ticker" }
+        shares: { type: integer, minimum: 1 }
+        buyDate: { type: string, format: date }
+        sellDate: { type: ["string", "null"], format: date }
+        priced:
+          type: boolean
+          description: False when no prices are available for this ticker; the money fields are then absent.
+        boughtAt:
+          $ref: "#/components/schemas/Money"
+          description: Price per share on the buy day.
+        cost: { $ref: "#/components/schemas/Money" }
+        value: { $ref: "#/components/schemas/Money" }
+        valueOn:
+          type: string
+          format: date
+          description: The sale day for sold lots, or the latest trading day for lots still held.
+        gain: { $ref: "#/components/schemas/Money" }
     PriceHistory:
       type: object
       additionalProperties: false

@@ -183,3 +183,38 @@ class PriceHistoryOut(ApiModel):
     ticker: str
     source: str
     prices: list[PricePointOut]
+
+
+class LotValuationOut(ApiModel):
+    """One lot in GET /portfolios/{id}/valuation. Money fields are absent when it isn't priced."""
+
+    position_id: str
+    ticker: str
+    shares: int
+    buy_date: date
+    sell_date: date | None
+    priced: bool
+    bought_at: str | None = None
+    cost: str | None = None
+    value: str | None = None
+    value_on: date | None = None
+    gain: str | None = None
+
+
+class ValuePointOut(ApiModel):
+    """One week of the value history."""
+
+    day: date = Field(alias="date")  # a field named "date" would hide the date type
+    value: str
+
+
+class PortfolioValuationOut(ApiModel):
+    """GET /portfolios/{id}/valuation response."""
+
+    portfolio_id: str
+    price_source: str
+    cost: str
+    value: str
+    gain: str
+    lots: list[LotValuationOut]
+    history: list[ValuePointOut]

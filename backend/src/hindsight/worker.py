@@ -16,6 +16,7 @@ from hindsight.integrations.factory import price_provider_from
 from hindsight.logging_setup import configure_logging
 from hindsight.repositories.db import Database
 from hindsight.repositories.postgres import PostgresUnitOfWork
+from hindsight.service.price_cache import CachedPriceProvider
 from hindsight.service.report_jobs import ReportProcessor
 
 log = logging.getLogger("hindsight.worker")
@@ -26,8 +27,13 @@ def main() -> None:
     settings = get_settings()
     configure_logging(settings.log_level)
     database = Database(settings.require_database_url())
-    prices = price_provider_from(settings)
-    processor = ReportProcessor(lambda: PostgresUnitOfWork(database), prices)
+
+    def uow_factory() -> PostgresUnitOfWork:
+        """A new unit of work (one transaction) per use."""
+        return PostgresUnitOfWork(database)
+
+    prices = CachedPriceProvider(price_provider_from(settings), uow_factory)
+    processor = ReportProcessor(uow_factory, prices)
 
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())

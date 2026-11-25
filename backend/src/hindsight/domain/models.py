@@ -195,6 +195,18 @@ class PriceBar:
     adj_close: Decimal
 
 
+@dataclass(frozen=True)
+class CachedBars:
+    """A provider's daily prices for one ticker, from `start` to `end`, as fetched at `fetched_at`."""
+
+    ticker: str
+    source: PriceSource
+    start: date
+    end: date
+    fetched_at: datetime
+    bars: list[PriceBar]
+
+
 CENT = Decimal("0.01")
 
 

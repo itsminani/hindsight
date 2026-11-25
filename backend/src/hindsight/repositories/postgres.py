@@ -4,21 +4,26 @@ Each repository converts between table rows (orm.py) and domain objects (domain/
 so nothing above this layer ever sees a SQLAlchemy object.
 """
 
-from datetime import timedelta
+from datetime import date, timedelta
+from decimal import Decimal
 from typing import Self
 
 from sqlalchemy import func, select, text, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from hindsight.domain.ids import new_id
 from hindsight.domain.models import (
+    CachedBars,
     Job,
     Membership,
     Plan,
     PlanKind,
     Portfolio,
     Position,
+    PriceBar,
+    PriceSource,
     Report,
     ReportItem,
     ReportStatus,
@@ -35,6 +40,7 @@ from hindsight.repositories.interfaces import (
     KeyAlreadyUsed,
     PlanRepository,
     PortfolioRepository,
+    PriceCacheRepository,
     ReportRepository,
     UnitOfWork,
     UserRepository,
@@ -422,6 +428,42 @@ class PostgresIdempotencyStore(IdempotencyStore):
             raise
 
 
+class PostgresPriceCache(PriceCacheRepository):
+    """Cached daily prices in the price_cache table (bars stored as JSON strings to keep decimals exact)."""
+
+    def __init__(self, session: Session) -> None:
+        """session: the unit of work's session; this repository never commits by itself."""
+        self._s = session
+
+    def get(self, ticker: str, source: str) -> CachedBars | None:
+        """Return the cached bars for this ticker and provider, or None."""
+        row = self._s.get(orm.PriceCache, (ticker, source))
+        if row is None:
+            return None
+        bars = [PriceBar(date.fromisoformat(d), Decimal(c), Decimal(a)) for d, c, a in row.bars]
+        return CachedBars(
+            row.ticker, PriceSource(row.source), row.start_day, row.end_day, row.fetched_at, bars
+        )
+
+    def put(self, cached: CachedBars) -> None:
+        """Insert or replace the row in one statement (INSERT ... ON CONFLICT DO UPDATE), so two
+        requests caching the same ticker at once can't fail on the primary key."""
+        values = {
+            "ticker": cached.ticker,
+            "source": cached.source.value,
+            "start_day": cached.start,
+            "end_day": cached.end,
+            "fetched_at": cached.fetched_at,
+            "bars": [[b.day.isoformat(), str(b.close), str(b.adj_close)] for b in cached.bars],
+        }
+        statement = insert(orm.PriceCache).values(**values)
+        statement = statement.on_conflict_do_update(
+            index_elements=["ticker", "source"],
+            set_={k: statement.excluded[k] for k in ("start_day", "end_day", "fetched_at", "bars")},
+        )
+        self._s.execute(statement)
+
+
 class PostgresUnitOfWork(UnitOfWork):
     """A unit of work over one SQLAlchemy session = one PostgreSQL transaction.
 
@@ -442,6 +484,7 @@ class PostgresUnitOfWork(UnitOfWork):
         self.reports = PostgresReportRepository(self._session)
         self.jobs = PostgresJobQueue(self._session)
         self.idempotency = PostgresIdempotencyStore(self._session)
+        self.price_cache = PostgresPriceCache(self._session)
         return self
 
     def __exit__(self, *exc_info: object) -> None:

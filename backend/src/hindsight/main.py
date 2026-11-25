@@ -18,8 +18,10 @@ from hindsight.repositories.postgres import PostgresUnitOfWork
 from hindsight.service.auth import AuthService, TokenService
 from hindsight.service.plans import PlanService
 from hindsight.service.portfolios import PortfolioService
+from hindsight.service.price_cache import CachedPriceProvider
 from hindsight.service.prices import PriceService
 from hindsight.service.reports import ReportService
+from hindsight.service.valuation import ValuationService
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -73,6 +75,7 @@ def _wire_services(app: FastAPI, settings: Settings, database: Database | None) 
         "report_service",
         "plan_service",
         "price_service",
+        "valuation_service",
     ):
         setattr(app.state, name, None)
     if database is None:
@@ -88,7 +91,9 @@ def _wire_services(app: FastAPI, settings: Settings, database: Database | None) 
     app.state.portfolio_service = PortfolioService(uow_factory)
     app.state.report_service = ReportService(uow_factory)
     app.state.plan_service = PlanService(uow_factory)
-    app.state.price_service = PriceService(price_provider_from(settings))
+    prices = CachedPriceProvider(price_provider_from(settings), uow_factory)
+    app.state.price_service = PriceService(prices)
+    app.state.valuation_service = ValuationService(uow_factory, prices)
 
 
 app = create_app()
