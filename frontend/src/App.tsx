@@ -11,6 +11,7 @@ import { PortfolioPage } from "./pages/PortfolioPage";
 import { PortfoliosPage } from "./pages/PortfoliosPage";
 import { ReportPage } from "./pages/ReportPage";
 import { ReportsPage } from "./pages/ReportsPage";
+import { SettingsPage } from "./pages/SettingsPage";
 import { SignInPage } from "./pages/SignInPage";
 
 // One cache for all API data (TanStack Query): pages share results and refetch when needed.
@@ -33,6 +34,7 @@ export function App() {
               <Route path="/reports" element={<ReportsPage />} />
               <Route path="/reports/:reportId" element={<ReportPage />} />
               <Route path="/plan" element={<PlanPage />} />
+              <Route path="/settings" element={<SettingsPage />} />
               <Route path="/lab" element={<LabPage />} />
             </Route>
           </Route>
@@ -76,6 +78,9 @@ function Shell() {
         </NavLink>
         <NavLink to="/plan" className="nav-link">
           Plan &amp; credits
+        </NavLink>
+        <NavLink to="/settings" className="nav-link">
+          Settings
         </NavLink>
         <div className="sidebar-foot">
           <div className="row" style={{ gap: 10, flexWrap: "nowrap" }}>

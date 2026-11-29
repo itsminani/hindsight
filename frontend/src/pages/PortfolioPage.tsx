@@ -208,9 +208,13 @@ function ValueSummary({ portfolioId }: { portfolioId: string }) {
           )}
         </div>
         {v.priceSource === "demo" && (
-          <span className="pill pending" title="Generated prices: add a Tiingo API key for real data">
+          <Link
+            to="/settings"
+            className="pill pending"
+            title="Add your free Tiingo key in Settings for real data"
+          >
             Demo prices, not real market data
-          </span>
+          </Link>
         )}
       </div>
       {unpriced.length > 0 && (

@@ -653,6 +653,24 @@ select {
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
+/* Settings: where prices come from, and the saved key (masked, last 4 only). */
+.key-status {
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: grid;
+  gap: 8px;
+  background: var(--sunken);
+}
+.key-mask {
+  font-family: var(--mono);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* Hover card on the value chart. */
 .chart-tip {
   display: grid;

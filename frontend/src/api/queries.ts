@@ -28,11 +28,20 @@ export const keys = {
   valuation: (id: string) => ["portfolios", id, "valuation"] as const,
   reports: ["reports"] as const,
   report: (id: string) => ["reports", id] as const,
+  tiingoKey: ["me", "tiingo-key"] as const,
 };
 
 /** The caller's plan and credits. */
 export function usePlan() {
   return useQuery({ queryKey: keys.plan, queryFn: async () => unwrap(await api.GET("/plans/me")) });
+}
+
+/** Whether the caller saved their own Tiingo key, and where their prices come from. */
+export function useTiingoKey() {
+  return useQuery({
+    queryKey: keys.tiingoKey,
+    queryFn: async () => unwrap(await api.GET("/me/tiingo-key")),
+  });
 }
 
 /** The caller's portfolios with their positions. */
