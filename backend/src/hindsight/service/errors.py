@@ -94,6 +94,13 @@ class PriceProviderUnavailable(ServiceError):
     title = "Market data is unavailable right now"
 
 
+class TiingoKeyNeeded(ServiceError):
+    """The user has priced all their free stocks with the server's key; they need their own key."""
+
+    code = "tiingo_key_needed"
+    title = "Add your own Tiingo key to price more stocks"
+
+
 class TiingoKeyRejected(ServiceError):
     """Tiingo says the API key a user tried to save is not valid."""
 

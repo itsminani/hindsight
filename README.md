@@ -83,6 +83,8 @@ Real market data comes from [Tiingo](https://www.tiingo.com) (a free account is 
   encrypted with `HINDSIGHT_ENCRYPTION_KEY`, never sent back, and used for everything done for that
   user (valuations, previews, charts and their reports);
 - the server can also have a default key, `HINDSIGHT_TIINGO_API_KEY` in `.env`, for users without one.
+  Each user may price `HINDSIGHT_FREE_STOCKS` (default 10) different stocks with it; after that the
+  app asks them to add their own key, or to tick "use demo prices" in Settings.
 
 With neither, the app uses generated demo prices and says so on screen.
 

@@ -27,6 +27,7 @@ _STATUS_FOR_CODE = {
     "email_taken": 409,
     "price_provider_unavailable": 503,
     "tiingo_key_rejected": 422,
+    "tiingo_key_needed": 403,
 }
 
 

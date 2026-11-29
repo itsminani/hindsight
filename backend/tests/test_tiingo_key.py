@@ -82,7 +82,9 @@ def market(clean_database: Database):
     with uow_factory() as uow:
         uow.users.add(UserModel("us_1", "dana@example.com", "hash"))
         uow.commit()
-    service = MarketData(uow_factory, SecretBox(TEST_ENCRYPTION_KEY), KeyedProvider, key_works)
+    service = MarketData(
+        uow_factory, SecretBox(TEST_ENCRYPTION_KEY), KeyedProvider, key_works, KeyedProvider(None)
+    )
     return service, uow_factory, answers
 
 
@@ -150,11 +152,22 @@ def test_save_show_and_remove_a_key(api, fake_tiingo):
     alice = sign_in(api, "alice@example.com")
     before = api.get("/me/tiingo-key", headers=alice)
     assert before.status_code == 200
-    assert before.json() == {"saved": False, "last4": None, "pricesFrom": "demo"}
+    assert before.json() == {
+        "saved": False,
+        "last4": None,
+        "pricesFrom": "demo",
+        "freeStocksUsed": 0,
+        "freeStocksLimit": 10,
+        "useDemoPrices": False,
+    }
 
     saved = api.put("/me/tiingo-key", json={"apiKey": GOOD_KEY}, headers=alice)
     assert saved.status_code == 200, saved.text
-    assert saved.json() == {"saved": True, "last4": "c9d0", "pricesFrom": "own_key"}
+    assert {k: saved.json()[k] for k in ("saved", "last4", "pricesFrom")} == {
+        "saved": True,
+        "last4": "c9d0",
+        "pricesFrom": "own_key",
+    }
     assert GOOD_KEY not in saved.text  # the key is never sent back
 
     bob = sign_in(api, "bob@example.com")

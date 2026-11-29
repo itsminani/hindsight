@@ -220,6 +220,7 @@ class PortfolioValuationOut(ApiModel):
     value: str
     gain: str
     value_if_kept: str
+    needs_own_key: bool
     lots: list[LotValuationOut]
     history: list[ValuePointOut]
 
@@ -270,3 +271,12 @@ class TiingoKeyOut(ApiModel):
     saved: bool
     last4: str | None
     prices_from: str
+    free_stocks_used: int
+    free_stocks_limit: int
+    use_demo_prices: bool
+
+
+class DemoPricesRequest(RequestModel):
+    """PUT /me/demo-prices body."""
+
+    enabled: bool

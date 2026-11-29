@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     token_lifetime_seconds: how long an access token stays valid (15 minutes).
     tiingo_api_key: the server's market-data API key (a secret). Users can also save their own in
         Settings; with neither, demo prices are used.
+    free_stocks: how many different stocks each user may price with the server's Tiingo key
+        before they need their own key (protects the server key's free-plan limits).
     encryption_key: Fernet key that encrypts the Tiingo keys users save (a secret, no default,
         like jwt_secret). Generate one with:
         python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
@@ -39,6 +41,7 @@ class Settings(BaseSettings):
     token_lifetime_seconds: int = 900
     tiingo_api_key: str | None = None
     encryption_key: str | None = None
+    free_stocks: int = 10
     worker_poll_seconds: float = 1.0
     auth_attempts_per_minute: int = 10
     simulate_price_outage: bool = False

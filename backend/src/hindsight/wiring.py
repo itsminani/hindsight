@@ -25,4 +25,5 @@ def market_data_from(settings: Settings, uow_factory: Callable[[], UnitOfWork]) 
         """Tiingo with this key (None: the server's default), with the price cache in front."""
         return CachedPriceProvider(price_provider_from(settings, api_key), uow_factory)
 
-    return MarketData(uow_factory, box, provider_for_key, tiingo_key_works)
+    demo = CachedPriceProvider(price_provider_from(settings, demo=True), uow_factory)
+    return MarketData(uow_factory, box, provider_for_key, tiingo_key_works, demo, settings.free_stocks)

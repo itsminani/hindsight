@@ -20,6 +20,7 @@ from hindsight.domain.models import (
 )
 from hindsight.integrations.interfaces import PriceProvider, ProviderUnavailable, UnknownTicker
 from hindsight.repositories.interfaces import UnitOfWork
+from hindsight.service.errors import TiingoKeyNeeded
 from hindsight.service.market_data import PricesFor
 
 log = logging.getLogger(__name__)
@@ -98,6 +99,8 @@ class ReportProcessor:
                     )
                 except UnknownTicker as error:
                     raise ReportFailed(f"We have no prices for {item.ticker}") from error
+                except TiingoKeyNeeded as error:
+                    raise ReportFailed(error.detail or error.title) from error
             bars = bars_by_ticker[item.ticker]
             at_sale = next((b for b in reversed(bars) if b.day <= sold_on), None)
             if at_sale is None or not bars:

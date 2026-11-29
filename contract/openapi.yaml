@@ -20,6 +20,7 @@ info:
     | `invalid_credentials` | 401 | no |
     | `insufficient_credits` | 402 | no, until credits are added |
     | `not_plan_owner` | 403 | no |
+    | `tiingo_key_needed` | 403 | no, add your own key (or use demo prices) |
     | `not_found` | 404 | no |
     | `idempotency_key_reuse` | 409 | no, use a new key |
     | `email_taken` | 409 | no, sign in instead |
@@ -39,6 +40,7 @@ info:
     | version | change | why it is compatible |
     |---|---|---|
     | 1.2.0 | `GET`, `PUT` and `DELETE /me/tiingo-key`, code `tiingo_key_rejected` | new operations; new code |
+    | 1.2.0 | Free stocks on the server's key: `PUT /me/demo-prices`, `needsOwnKey` on a valuation, code `tiingo_key_needed` (403 on the price operations) | new operation; new field; new code |
     | 1.2.0 | `valueIfKept` on a valuation and its sold lots; `cash` and `valueIfKept` in each week of `history` | new response fields |
     | 1.1.0 | `GET /portfolios/{portfolioId}/valuation` | new operation |
     | 1.1.0 | `GET /tickers/{ticker}/lot-value` | new operation |
@@ -338,6 +340,13 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PriceHistory" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: |
+            The caller has priced all their free stocks with Hindsight's market data
+            (`tiingo_key_needed`); they can add their own key or switch to demo prices.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
         "404":
           description: Unknown ticker (`not_found`).
           content:
@@ -381,6 +390,13 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/LotPreview" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: |
+            The caller has priced all their free stocks with Hindsight's market data
+            (`tiingo_key_needed`); they can add their own key or switch to demo prices.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
         "404":
           description: Unknown ticker (`not_found`).
           content:
@@ -512,6 +528,33 @@ paths:
         "204":
           description: Removed (or there was none).
         "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /me/demo-prices:
+    put:
+      tags: [settings]
+      operationId: setMyDemoPrices
+      summary: Use generated demo prices instead of real ones (or go back to real ones).
+      description: |
+        For users without their own Tiingo key who have used their free stocks, or who just want to try
+        the app. Demo prices are always labelled. A saved own key still takes priority.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+      responses:
+        "200":
+          description: The new status.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TiingoKeyStatus" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
 
 components:
   securitySchemes:
@@ -822,7 +865,7 @@ components:
     PortfolioValuation:
       type: object
       additionalProperties: false
-      required: [portfolioId, priceSource, cost, value, gain, valueIfKept, lots, history]
+      required: [portfolioId, priceSource, cost, value, gain, valueIfKept, needsOwnKey, lots, history]
       properties:
         portfolioId: { $ref: "#/components/schemas/PortfolioId" }
         priceSource:
@@ -842,6 +885,11 @@ components:
           description: |
             What the priced lots would be worth today had nothing been sold: lots still held at their
             value, sold lots at their `valueIfKept`. `valueIfKept - value` is what selling cost (or saved).
+        needsOwnKey:
+          type: boolean
+          description: |
+            True when some lots are unpriced because the caller has used their free stocks on the
+            server's key: show "add your own Tiingo key, or use demo prices".
         lots:
           type: array
           items: { $ref: "#/components/schemas/LotValuation" }
@@ -894,7 +942,7 @@ components:
     TiingoKeyStatus:
       type: object
       additionalProperties: false
-      required: [saved, last4, pricesFrom]
+      required: [saved, last4, pricesFrom, freeStocksUsed, freeStocksLimit, useDemoPrices]
       properties:
         saved:
           type: boolean
@@ -908,6 +956,17 @@ components:
           description: |
             Where the caller's prices come from now: their own key, the server's key, or generated
             demo prices (always labelled "demo").
+        freeStocksUsed:
+          type: integer
+          minimum: 0
+          description: Different stocks the caller has priced with the server's key.
+        freeStocksLimit:
+          type: integer
+          minimum: 0
+          description: How many different stocks each user may price with the server's key.
+        useDemoPrices:
+          type: boolean
+          description: The caller chose demo prices.
     LotPreview:
       type: object
       additionalProperties: false

@@ -12,7 +12,7 @@ from hindsight.domain.models import PriceBar, PriceSource
 from hindsight.domain.valuation import LotValue, PortfolioValue, value_lot, value_portfolio
 from hindsight.integrations.interfaces import ProviderUnavailable, UnknownTicker
 from hindsight.repositories.interfaces import UnitOfWork
-from hindsight.service.errors import NotFound, PriceProviderUnavailable
+from hindsight.service.errors import NotFound, PriceProviderUnavailable, TiingoKeyNeeded
 from hindsight.service.market_data import PricesFor
 from hindsight.service.portfolios import new_position, owned_portfolio
 
@@ -24,6 +24,7 @@ class Valuation:
     portfolio_id: str
     source: PriceSource
     result: PortfolioValue
+    needs_own_key: bool = False  # some stocks went unpriced: the free stocks are used up
 
 
 class ValuationService:
@@ -44,6 +45,7 @@ class ValuationService:
         prices = self._prices_for(user_id)
         today = self._today or date.today()
         bars_by_ticker: dict[str, list[PriceBar]] = {}
+        needs_own_key = False
         for ticker in sorted({p.ticker for p in portfolio.positions}):
             first_buy = min(p.buy_date for p in portfolio.positions if p.ticker == ticker)
             try:
@@ -51,8 +53,13 @@ class ValuationService:
                 bars_by_ticker[ticker] = prices.daily_bars(ticker, first_buy - timedelta(days=10), today)
             except UnknownTicker, ProviderUnavailable:
                 continue  # this lot shows as "price unavailable"; the others still count
+            except TiingoKeyNeeded:
+                needs_own_key = True  # unpriced, and the page asks for the user's own key
         return Valuation(
-            portfolio.id, prices.source, value_portfolio(portfolio.positions, bars_by_ticker, today)
+            portfolio.id,
+            prices.source,
+            value_portfolio(portfolio.positions, bars_by_ticker, today),
+            needs_own_key,
         )
 
     def preview_lot(

@@ -21,12 +21,13 @@ def _tiingo_pool() -> httpx.Client:
     return new_client()
 
 
-def price_provider_from(settings: Settings, api_key: str | None = None) -> PriceProvider:
+def price_provider_from(settings: Settings, api_key: str | None = None, demo: bool = False) -> PriceProvider:
     """The provider for one key: `api_key` (a user's own), else the server's key, else demo prices.
+    demo=True: demo prices whatever the keys (a user who chose them).
 
     The API and the worker both build providers here, so they always agree.
     """
-    key = api_key or settings.tiingo_api_key
+    key = None if demo else api_key or settings.tiingo_api_key
     real: PriceProvider = TiingoPriceProvider(key, _tiingo_pool()) if key else DemoPriceProvider()
     if settings.simulate_price_outage:
         if settings.env.lower() in {"prod", "production"}:

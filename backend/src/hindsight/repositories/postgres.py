@@ -8,7 +8,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Self
 
-from sqlalchemy import func, select, text, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -108,6 +108,33 @@ class PostgresUserRepository(UserRepository):
     def set_tiingo_key(self, user_id: str, sealed: str | None) -> None:
         """Write users.tiingo_key_sealed (None clears it). Only the encrypted form ever reaches the table."""
         self._s.execute(update(orm.User).where(orm.User.id == user_id).values(tiingo_key_sealed=sealed))
+
+    def lock(self, user_id: str) -> None:
+        """SELECT ... FOR UPDATE on the user's row; held until the unit of work ends."""
+        self._s.execute(select(orm.User.id).where(orm.User.id == user_id).with_for_update())
+
+    def free_stocks(self, user_id: str) -> set[str]:
+        """Tickers in free_stocks for this user."""
+        return set(self._s.scalars(select(orm.FreeStock.ticker).where(orm.FreeStock.user_id == user_id)))
+
+    def add_free_stock(self, user_id: str, ticker: str) -> None:
+        """Insert one free_stocks row (the caller holds the user's lock)."""
+        self._s.add(orm.FreeStock(user_id=user_id, ticker=ticker))
+        self._s.flush()
+
+    def remove_free_stock(self, user_id: str, ticker: str) -> None:
+        """Delete one free_stocks row, if it is there."""
+        self._s.execute(
+            delete(orm.FreeStock).where(orm.FreeStock.user_id == user_id, orm.FreeStock.ticker == ticker)
+        )
+
+    def uses_demo_prices(self, user_id: str) -> bool:
+        """users.use_demo_prices (False for an unknown user)."""
+        return bool(self._s.scalar(select(orm.User.use_demo_prices).where(orm.User.id == user_id)))
+
+    def set_demo_prices(self, user_id: str, enabled: bool) -> None:
+        """Write users.use_demo_prices."""
+        self._s.execute(update(orm.User).where(orm.User.id == user_id).values(use_demo_prices=enabled))
 
 
 class PostgresPlanRepository(PlanRepository):

@@ -1,6 +1,6 @@
 # Data model
 
-Status: **accepted**, implemented by migrations `001` to `004` (`backend/migrations/versions/`).
+Status: **accepted**, implemented by migrations `001` to `005` (`backend/migrations/versions/`).
 Database: PostgreSQL 18. IDs are opaque random strings with a type prefix (`us_`, `pl_`, `pf_`, `ps_`, `rp_`, `jb_`).
 
 ## UML class diagram
@@ -18,6 +18,7 @@ classDiagram
         +password_hash : text
         +created_at : timestamptz
         +tiingo_key_sealed : text NULL
+        +use_demo_prices : boolean
     }
 
     class Plan {
@@ -169,3 +170,4 @@ stateDiagram-v2
 | 002 | `report_price_source` | `reports.price_source` (demo or tiingo): expand-only, nullable, backward-compatible |
 | 003 | `price_cache` | One row per (ticker, source): the provider's daily bars as JSON, kept 6 hours, served stale if the provider is down. Expand-only (a new table) |
 | 004 | `user_tiingo_key` | `users.tiingo_key_sealed`: the user's own Tiingo key, encrypted with `HINDSIGHT_ENCRYPTION_KEY` (Fernet), never stored in plain text. Expand-only, nullable, backward-compatible |
+| 005 | `free_stocks` | `free_stocks (user_id, ticker)`: the stocks each user has priced with the server's Tiingo key (a few are free, then they add their own key); `users.use_demo_prices`. Claims lock the user's row so the limit holds under concurrency. Expand-only |

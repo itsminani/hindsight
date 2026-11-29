@@ -123,6 +123,7 @@ def get_valuation(
         value=_money(result.value),
         gain=_money(result.gain),
         value_if_kept=_money(result.if_kept),
+        needs_own_key=valuation.needs_own_key,
         lots=[_lot_out(lot) for lot in result.lots],
         history=[
             ValuePointOut(

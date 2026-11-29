@@ -58,6 +58,18 @@ class User(Base):
     created_at: Mapped[datetime] = _created_at()
     # The user's own Tiingo API key, encrypted (service/secret_box.py). NULL: use the server's prices.
     tiingo_key_sealed: Mapped[str | None] = mapped_column(Text)
+    # The user chose generated demo prices instead of real ones (Settings).
+    use_demo_prices: Mapped[bool] = mapped_column(server_default=text("false"))
+
+
+class FreeStock(Base):
+    """A stock a user has priced with the server's Tiingo key: each user gets a few (config)."""
+
+    __tablename__ = "free_stocks"
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    ticker: Mapped[str] = mapped_column(Text, primary_key=True)
+    used_at: Mapped[datetime] = _created_at()
 
 
 class Plan(Base):

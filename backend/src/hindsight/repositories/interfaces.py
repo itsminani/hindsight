@@ -43,6 +43,30 @@ class UserRepository(ABC):
     def set_tiingo_key(self, user_id: str, sealed: str | None) -> None:
         """Save the user's encrypted Tiingo key, or remove it (None)."""
 
+    @abstractmethod
+    def lock(self, user_id: str) -> None:
+        """Lock the user's row until commit (SELECT ... FOR UPDATE), to serialise their free-stock claims."""
+
+    @abstractmethod
+    def free_stocks(self, user_id: str) -> set[str]:
+        """The stocks this user has priced with the server's key."""
+
+    @abstractmethod
+    def add_free_stock(self, user_id: str, ticker: str) -> None:
+        """Record that the user priced this stock with the server's key."""
+
+    @abstractmethod
+    def remove_free_stock(self, user_id: str, ticker: str) -> None:
+        """Give a free stock back (it turned out not to exist)."""
+
+    @abstractmethod
+    def uses_demo_prices(self, user_id: str) -> bool:
+        """Whether the user chose demo prices in Settings."""
+
+    @abstractmethod
+    def set_demo_prices(self, user_id: str, enabled: bool) -> None:
+        """Turn the user's demo prices on or off."""
+
 
 class PlanRepository(ABC):
     """Home of plans, their credits, and who belongs to which plan."""

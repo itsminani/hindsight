@@ -43,6 +43,7 @@ services:
     environment:
       <<: *api-env
       HINDSIGHT_TIINGO_API_KEY: ${HINDSIGHT_TIINGO_API_KEY:-}
+      HINDSIGHT_FREE_STOCKS: ${HINDSIGHT_FREE_STOCKS:-10}
       HINDSIGHT_SIMULATE_PRICE_OUTAGE: ${HINDSIGHT_SIMULATE_PRICE_OUTAGE:-false}   # demos only, see README
     depends_on:
       migrate:
@@ -60,6 +61,7 @@ services:
     environment:
       <<: *api-env
       HINDSIGHT_TIINGO_API_KEY: ${HINDSIGHT_TIINGO_API_KEY:-}
+      HINDSIGHT_FREE_STOCKS: ${HINDSIGHT_FREE_STOCKS:-10}
       HINDSIGHT_SIMULATE_PRICE_OUTAGE: ${HINDSIGHT_SIMULATE_PRICE_OUTAGE:-false}   # demos only, see README
     depends_on:
       migrate:

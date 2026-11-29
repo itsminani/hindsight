@@ -337,6 +337,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/demo-prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Use generated demo prices instead of real ones (or go back to real ones).
+         * @description For users without their own Tiingo key who have used their free stocks, or who just want to try
+         *     the app. Demo prices are always labelled. A saved own key still takes priority.
+         */
+        put: operations["setMyDemoPrices"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -505,6 +526,11 @@ export interface components {
              *     value, sold lots at their `valueIfKept`. `valueIfKept - value` is what selling cost (or saved).
              */
             valueIfKept: components["schemas"]["Money"];
+            /**
+             * @description True when some lots are unpriced because the caller has used their free stocks on the
+             *     server's key: show "add your own Tiingo key, or use demo prices".
+             */
+            needsOwnKey: boolean;
             lots: components["schemas"]["LotValuation"][];
             /** @description The portfolio at the end of each week, oldest first. */
             history: {
@@ -555,6 +581,12 @@ export interface components {
              * @enum {string}
              */
             pricesFrom: "own_key" | "server_key" | "demo";
+            /** @description Different stocks the caller has priced with the server's key. */
+            freeStocksUsed: number;
+            /** @description How many different stocks each user may price with the server's key. */
+            freeStocksLimit: number;
+            /** @description The caller chose demo prices. */
+            useDemoPrices: boolean;
         };
         LotPreview: {
             ticker: components["schemas"]["Ticker"];
@@ -1074,6 +1106,18 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            /**
+             * @description The caller has priced all their free stocks with Hindsight's market data
+             *     (`tiingo_key_needed`); they can add their own key or switch to demo prices.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Unknown ticker (`not_found`). */
             404: {
                 headers: {
@@ -1121,6 +1165,18 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            /**
+             * @description The caller has priced all their free stocks with Hindsight's market data
+             *     (`tiingo_key_needed`); they can add their own key or switch to demo prices.
+             */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Unknown ticker (`not_found`). */
             404: {
                 headers: {
@@ -1308,6 +1364,34 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    setMyDemoPrices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    enabled: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The new status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TiingoKeyStatus"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ValidationError"];
         };
     };
 }
