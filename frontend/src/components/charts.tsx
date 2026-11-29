@@ -363,9 +363,11 @@ export function PortfolioValueChart({ history, sales = [] }: { history: ValuePoi
   const colour = token(up ? "gain" : "loss");
   const anySale = history.some((p) => Number(p.cash) > 0);
 
-  // Each sale sits on the first week that ends on or after its sell date (if it is in range).
+  // Each sale sits on the first week that ends on or after its sell date, looked up in the whole
+  // history: a sale from before the chosen range is not drawn (it used to stick to the left edge).
   const marks = sales.flatMap((sale) => {
-    const point = data.find((p) => p.date >= sale.sellDate);
+    const week = history.find((p) => p.date >= sale.sellDate)?.date;
+    const point = data.find((p) => p.date === week);
     return point ? [{ ...sale, point }] : [];
   });
   const soldIn = (date: string) => marks.filter((m) => m.point.date === date).map((m) => m.ticker);
