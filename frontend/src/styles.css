@@ -26,6 +26,7 @@
   --pending: #e8c15a;
   --pending-soft: #2b2512;
   --chart-muted: #6d6a65;
+  --what-if: #8fa8ff; /* the "if you had never sold" line; checked against gain/loss for colour blindness */
   --focus: #7aa7e0;
 
   --sans: "Inter Variable", system-ui, sans-serif;
@@ -640,6 +641,29 @@ select {
   align-items: flex-start;
   gap: 16px;
   flex-wrap: wrap;
+}
+/* "If you had never sold": the second figure next to the total value. */
+.what-if {
+  border-left: 2px dashed var(--what-if);
+  padding-left: 14px;
+}
+.what-if .figure {
+  font-family: var(--serif);
+  font-size: 30px;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+/* Hover card on the value chart. */
+.chart-tip {
+  display: grid;
+  gap: 4px;
+  min-width: 230px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+.tip-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
 }
 .nowrap,
 .table td.num {

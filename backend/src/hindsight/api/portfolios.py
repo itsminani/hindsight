@@ -97,6 +97,8 @@ def _lot_out(lot: LotValue) -> LotValuationOut:
     if lot.priced:
         out.bought_at, out.cost, out.value = _money(lot.bought_at), _money(lot.cost), _money(lot.value)
         out.value_on, out.gain = lot.value_on, _money(lot.gain)
+        if lot.if_kept is not None:
+            out.value_if_kept = _money(lot.if_kept)
     return out
 
 
@@ -120,6 +122,15 @@ def get_valuation(
         cost=_money(result.cost),
         value=_money(result.value),
         gain=_money(result.gain),
+        value_if_kept=_money(result.if_kept),
         lots=[_lot_out(lot) for lot in result.lots],
-        history=[ValuePointOut(date=day, value=_money(value)) for day, value in result.history],
+        history=[
+            ValuePointOut(
+                date=week.day,
+                value=_money(week.held),
+                cash=_money(week.cash),
+                value_if_kept=_money(week.if_kept),
+            )
+            for week in result.history
+        ],
     )

@@ -178,16 +178,34 @@ function ValueSummary({ portfolioId }: { portfolioId: string }) {
   const v = valuation.data;
   const up = Number(v.gain) >= 0;
   const unpriced = v.lots.filter((lot) => !lot.priced);
+  const sales = v.lots.flatMap((lot) =>
+    lot.priced && lot.sellDate ? [{ ticker: lot.ticker, sellDate: lot.sellDate }] : [],
+  );
+  // What selling cost (positive) or saved (negative): the value had you kept everything, minus today's.
+  const sellingCost = Number(v.valueIfKept) - Number(v.value);
   return (
     <section className="panel panel-pad">
       <div className="value-head">
-        <div>
-          <span className="small muted">Total value</span>
-          <div className="hero-figure">{formatMoney(v.value)}</div>
-          <span className={`delta ${up ? "up" : "down"}`}>
-            {up ? "▲" : "▼"} {formatMoney(String(Math.abs(Number(v.gain))))} ({formatPercent(v.gain, v.cost)})
-          </span>
-          <span className="small muted"> since you bought · paid {formatMoney(v.cost)}</span>
+        <div className="row" style={{ gap: 32, alignItems: "flex-end" }}>
+          <div>
+            <span className="small muted">Total value</span>
+            <div className="hero-figure">{formatMoney(v.value)}</div>
+            <span className={`delta ${up ? "up" : "down"}`}>
+              {up ? "▲" : "▼"} {formatMoney(String(Math.abs(Number(v.gain))))} (
+              {formatPercent(v.gain, v.cost)})
+            </span>
+            <span className="small muted"> since you bought · paid {formatMoney(v.cost)}</span>
+          </div>
+          {sales.length > 0 && (
+            <div className="what-if">
+              <span className="small muted">If you had never sold</span>
+              <div className="figure">{formatMoney(v.valueIfKept)}</div>
+              <span className={`small delta ${sellingCost > 0 ? "down" : "up"}`}>
+                Selling {sellingCost > 0 ? "cost you" : "saved you"}{" "}
+                {formatMoney(Math.abs(sellingCost).toFixed(2))}
+              </span>
+            </div>
+          )}
         </div>
         {v.priceSource === "demo" && (
           <span className="pill pending" title="Generated prices: add a Tiingo API key for real data">
@@ -201,7 +219,7 @@ function ValueSummary({ portfolioId }: { portfolioId: string }) {
           {unpriced.length === 1 ? "it is" : "they are"} left out of the total. Check the ticker symbol.
         </p>
       )}
-      <PortfolioValueChart history={v.history} />
+      <PortfolioValueChart history={v.history} sales={sales} />
     </section>
   );
 }
@@ -226,6 +244,11 @@ function LotMoney({ lot, loading }: { lot?: Schemas["LotValuation"]; loading: bo
       </td>
       <td className="right num" title={lot.valueOn ? `On ${formatDate(lot.valueOn)}` : undefined}>
         {formatMoney(lot.value)}
+        {lot.valueIfKept && (
+          <div className="small muted" title="What the same shares would be worth today">
+            {formatMoney(lot.valueIfKept)} if kept
+          </div>
+        )}
       </td>
       <td className={`right num delta ${up ? "up" : "down"}`}>{formatPercent(lot.gain, lot.cost)}</td>
     </>

@@ -316,36 +316,70 @@ const VALUE_RANGES = [
   { label: "All", years: 0 },
 ] as const;
 
+type ValuePoint = Schemas["PortfolioValuation"]["history"][number];
+/** A sale to mark on the value chart. */
+export type SaleMark = { ticker: string; sellDate: string };
+
 /**
  * The portfolio's value week by week (Wealthsimple-style area chart), with 1Y / 5Y / All buttons.
- * Green when the value went up over the chosen range, red when it went down.
+ *
+ * Solid area: what you really have, the shares still held plus the cash your sales brought in.
+ * Dashed blue line: what you would have had if you had never sold (the hindsight line). It only
+ * appears once something was sold; the shaded gap between the two is what selling cost (or saved).
+ * The solid line is green when it went up over the chosen range, red when it went down.
  */
-export function PortfolioValueChart({ history }: { history: { date: string; value: string }[] }) {
+export function PortfolioValueChart({ history, sales = [] }: { history: ValuePoint[]; sales?: SaleMark[] }) {
   const [range, setRange] = useState<(typeof VALUE_RANGES)[number]["label"]>("All");
-  const { GRID, AXIS } = palette();
+  const { GRID, AXIS, INK } = palette();
+  const WHAT_IF = token("what-if");
   const years = VALUE_RANGES.find((r) => r.label === range)!.years;
   const cutoff = years ? new Date(Date.now() - years * 365.25 * 864e5).toISOString().slice(0, 10) : "";
-  const data = history.filter((p) => p.date >= cutoff).map((p) => ({ date: p.date, value: Number(p.value) }));
+  const data = history
+    .filter((p) => p.date >= cutoff)
+    .map((p) => {
+      const have = Number(p.value) + Number(p.cash);
+      const kept = Number(p.valueIfKept);
+      // gap = [low, high]: Recharts draws an area between two values (the shaded difference).
+      return { date: p.date, held: Number(p.value), cash: Number(p.cash), have, kept, gap: [have, kept] };
+    });
   if (data.length < 2) return null;
-  const up = data[data.length - 1]!.value >= data[0]!.value;
+  const up = data[data.length - 1]!.have >= data[0]!.have;
   const colour = token(up ? "gain" : "loss");
+  const anySale = history.some((p) => Number(p.cash) > 0);
+
+  // Each sale sits on the first week that ends on or after its sell date (if it is in range).
+  const marks = sales.flatMap((sale) => {
+    const point = data.find((p) => p.date >= sale.sellDate);
+    return point ? [{ ...sale, point }] : [];
+  });
+  const soldIn = (date: string) => marks.filter((m) => m.point.date === date).map((m) => m.ticker);
 
   return (
     <div>
-      <div className="seg" role="group" aria-label="Chart range">
-        {VALUE_RANGES.map((r) => (
-          <button
-            key={r.label}
-            className={r.label === range ? "on" : ""}
-            aria-pressed={r.label === range}
-            onClick={() => setRange(r.label)}
-          >
-            {r.label}
-          </button>
-        ))}
+      <div className="row" style={{ justifyContent: "space-between" }}>
+        {anySale ? (
+          <div className="row small muted" style={{ gap: 16 }}>
+            <LineKey color={colour} label="What you have (shares + cash from sales)" />
+            <LineKey color={WHAT_IF} dashed label="If you had never sold" />
+          </div>
+        ) : (
+          <span />
+        )}
+        <div className="seg" role="group" aria-label="Chart range">
+          {VALUE_RANGES.map((r) => (
+            <button
+              key={r.label}
+              className={r.label === range ? "on" : ""}
+              aria-pressed={r.label === range}
+              onClick={() => setRange(r.label)}
+            >
+              {r.label}
+            </button>
+          ))}
+        </div>
       </div>
-      <ResponsiveContainer width="100%" height={240}>
-        <AreaChart data={data} margin={{ top: 12, right: 8, left: 0, bottom: 0 }}>
+      <ResponsiveContainer width="100%" height={260}>
+        <AreaChart data={data} margin={{ top: 20, right: 8, left: 0, bottom: 0 }}>
           <defs>
             <linearGradient id="valueFill" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor={colour} stopOpacity={0.3} />
@@ -369,21 +403,122 @@ export function PortfolioValueChart({ history }: { history: { date: string; valu
             tickFormatter={(v: number) => (v >= 1000 ? `$${Math.round(v / 1000)}k` : `$${Math.round(v)}`)}
           />
           <Tooltip
-            formatter={(v) => [formatMoney(String(v)), "Value held"]}
-            labelFormatter={(d) => `Week of ${formatDate(String(d))}`}
-            contentStyle={{ background: "var(--surface)", border: "1px solid var(--rule)", borderRadius: 12 }}
+            cursor={{ stroke: token("ink-3"), strokeDasharray: "3 3" }}
+            content={({ active, payload }) => {
+              const point = active ? (payload?.[0]?.payload as (typeof data)[number] | undefined) : undefined;
+              return point ? <ValueTooltip point={point} whatIf={anySale} sold={soldIn(point.date)} /> : null;
+            }}
           />
           <Area
             type="monotone"
-            dataKey="value"
+            dataKey="have"
             stroke={colour}
             strokeWidth={2}
             fill="url(#valueFill)"
             isAnimationActive={false}
             dot={false}
           />
+          {anySale && (
+            <Area
+              type="monotone"
+              dataKey="gap"
+              stroke="none"
+              fill={WHAT_IF}
+              fillOpacity={0.12}
+              isAnimationActive={false}
+              activeDot={false}
+            />
+          )}
+          {anySale && (
+            <Area
+              type="monotone"
+              dataKey="kept"
+              stroke={WHAT_IF}
+              strokeWidth={2}
+              strokeDasharray="6 4"
+              fill="none"
+              isAnimationActive={false}
+              dot={false}
+            />
+          )}
+          {marks.map((m) => (
+            <ReferenceDot
+              key={m.ticker + m.sellDate}
+              x={m.point.date}
+              y={m.point.have}
+              r={5}
+              fill={INK}
+              stroke={token("surface")}
+              strokeWidth={2}
+              label={
+                marks.length <= 4
+                  ? { value: `Sold ${m.ticker}`, position: "top", fill: token("ink-2"), fontSize: 11 }
+                  : undefined
+              }
+            />
+          ))}
         </AreaChart>
       </ResponsiveContainer>
     </div>
+  );
+}
+
+/** Hover card for one week: what you had, what you would have had, and the difference. */
+function ValueTooltip({
+  point,
+  whatIf,
+  sold,
+}: {
+  point: { date: string; held: number; cash: number; have: number; kept: number };
+  whatIf: boolean;
+  sold: string[];
+}) {
+  const diff = point.kept - point.have;
+  const money = (n: number) => formatMoney(n.toFixed(2));
+  return (
+    <div className="panel panel-pad small chart-tip">
+      <div className="muted">Week of {formatDate(point.date)}</div>
+      <div className="tip-line">
+        <span>You have</span>
+        <strong className="num">{money(point.have)}</strong>
+      </div>
+      {point.cash > 0 && (
+        <div className="muted">
+          {money(point.held)} in shares + {money(point.cash)} from sales
+        </div>
+      )}
+      {whatIf && (
+        <div className="tip-line">
+          <span>If you had never sold</span>
+          <strong className="num">{money(point.kept)}</strong>
+        </div>
+      )}
+      {whatIf && Math.abs(diff) >= 0.01 && (
+        <div className={`delta ${diff > 0 ? "down" : "up"}`}>
+          Selling {diff > 0 ? "cost you" : "saved you"} {money(Math.abs(diff))}
+        </div>
+      )}
+      {sold.length > 0 && <div>Sold {sold.join(", ")} this week</div>}
+    </div>
+  );
+}
+
+/** A short line sample and its label, for line chart legends (dashed for the what-if line). */
+function LineKey({ color, label, dashed = false }: { color: string; label: string; dashed?: boolean }) {
+  return (
+    <span className="row" style={{ gap: 6 }}>
+      <svg width="18" height="8" aria-hidden="true">
+        <line
+          x1="0"
+          y1="4"
+          x2="18"
+          y2="4"
+          stroke={color}
+          strokeWidth="2"
+          strokeDasharray={dashed ? "4 3" : undefined}
+        />
+      </svg>
+      {label}
+    </span>
   );
 }

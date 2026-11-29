@@ -475,12 +475,22 @@ export interface components {
             value: components["schemas"]["Money"];
             /** @description value - cost. */
             gain: components["schemas"]["Money"];
+            /**
+             * @description What the priced lots would be worth today had nothing been sold: lots still held at their
+             *     value, sold lots at their `valueIfKept`. `valueIfKept - value` is what selling cost (or saved).
+             */
+            valueIfKept: components["schemas"]["Money"];
             lots: components["schemas"]["LotValuation"][];
-            /** @description Value of the lots held at the end of each week, oldest first. */
+            /** @description The portfolio at the end of each week, oldest first. */
             history: {
                 /** Format: date */
                 date: string;
+                /** @description Value of the lots still held that day. */
                 value: components["schemas"]["Money"];
+                /** @description What the lots sold by that day brought in. */
+                cash: components["schemas"]["Money"];
+                /** @description What every lot would be worth that day had none been sold. */
+                valueIfKept: components["schemas"]["Money"];
             }[];
         };
         LotValuation: {
@@ -503,6 +513,11 @@ export interface components {
              */
             valueOn?: string;
             gain?: components["schemas"]["Money"];
+            /**
+             * @description Sold lots only: what the sale money would be worth today had the shares been kept
+             *     (split- and dividend-adjusted), the same figure a hindsight report calls "worth today".
+             */
+            valueIfKept?: components["schemas"]["Money"];
         };
         LotPreview: {
             ticker: components["schemas"]["Ticker"];

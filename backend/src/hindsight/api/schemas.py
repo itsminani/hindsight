@@ -199,6 +199,7 @@ class LotValuationOut(ApiModel):
     value: str | None = None
     value_on: date | None = None
     gain: str | None = None
+    value_if_kept: str | None = None  # sold lots only
 
 
 class ValuePointOut(ApiModel):
@@ -206,6 +207,8 @@ class ValuePointOut(ApiModel):
 
     day: date = Field(alias="date")  # a field named "date" would hide the date type
     value: str
+    cash: str
+    value_if_kept: str
 
 
 class PortfolioValuationOut(ApiModel):
@@ -216,6 +219,7 @@ class PortfolioValuationOut(ApiModel):
     cost: str
     value: str
     gain: str
+    value_if_kept: str
     lots: list[LotValuationOut]
     history: list[ValuePointOut]
 

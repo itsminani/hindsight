@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Hindsight API
-  version: 1.1.0
+  version: 1.2.0
   summary: See what your past stock sales really cost you.
   description: |
     Hindsight compares what an investor received when they sold a stock with what the same shares
@@ -37,6 +37,7 @@ info:
 
     | version | change | why it is compatible |
     |---|---|---|
+    | 1.2.0 | `valueIfKept` on a valuation and its sold lots; `cash` and `valueIfKept` in each week of `history` | new response fields |
     | 1.1.0 | `GET /portfolios/{portfolioId}/valuation` | new operation |
     | 1.1.0 | `GET /tickers/{ticker}/lot-value` | new operation |
     | 1.1.0 | `GET /hindsight-reports` | new operation |
@@ -757,7 +758,7 @@ components:
     PortfolioValuation:
       type: object
       additionalProperties: false
-      required: [portfolioId, priceSource, cost, value, gain, lots, history]
+      required: [portfolioId, priceSource, cost, value, gain, valueIfKept, lots, history]
       properties:
         portfolioId: { $ref: "#/components/schemas/PortfolioId" }
         priceSource:
@@ -772,19 +773,32 @@ components:
         gain:
           $ref: "#/components/schemas/Money"
           description: value - cost.
+        valueIfKept:
+          $ref: "#/components/schemas/Money"
+          description: |
+            What the priced lots would be worth today had nothing been sold: lots still held at their
+            value, sold lots at their `valueIfKept`. `valueIfKept - value` is what selling cost (or saved).
         lots:
           type: array
           items: { $ref: "#/components/schemas/LotValuation" }
         history:
           type: array
-          description: Value of the lots held at the end of each week, oldest first.
+          description: The portfolio at the end of each week, oldest first.
           items:
             type: object
             additionalProperties: false
-            required: [date, value]
+            required: [date, value, cash, valueIfKept]
             properties:
               date: { type: string, format: date }
-              value: { $ref: "#/components/schemas/Money" }
+              value:
+                $ref: "#/components/schemas/Money"
+                description: Value of the lots still held that day.
+              cash:
+                $ref: "#/components/schemas/Money"
+                description: What the lots sold by that day brought in.
+              valueIfKept:
+                $ref: "#/components/schemas/Money"
+                description: What every lot would be worth that day had none been sold.
     LotValuation:
       type: object
       additionalProperties: false
@@ -808,6 +822,11 @@ components:
           format: date
           description: The sale day for sold lots, or the latest trading day for lots still held.
         gain: { $ref: "#/components/schemas/Money" }
+        valueIfKept:
+          $ref: "#/components/schemas/Money"
+          description: |
+            Sold lots only: what the sale money would be worth today had the shares been kept
+            (split- and dividend-adjusted), the same figure a hindsight report calls "worth today".
     LotPreview:
       type: object
       additionalProperties: false
