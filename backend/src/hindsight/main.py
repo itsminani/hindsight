@@ -41,7 +41,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if database is not None:
             database.dispose()
 
-    app = FastAPI(title="Hindsight API", version="1.0.0", lifespan=lifespan)
+    app = FastAPI(title="Hindsight API", version="1.1.0", lifespan=lifespan)
     # Without a database URL the app still starts (liveness works), but /health/ready says 503.
     app.state.database = database
     app.state.auth_limiter = RateLimiter(settings.auth_attempts_per_minute, window_seconds=60)

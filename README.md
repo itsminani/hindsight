@@ -26,23 +26,31 @@ compared with holding. It is an API that a web page, a scheduled job or an AI ag
 | `backend/src/hindsight/repositories/` | Data-source layer: repository interfaces and their PostgreSQL implementations |
 | `backend/src/hindsight/integrations/` | Foreign integrations: the price provider interface, Tiingo and demo adapters |
 | `backend/src/hindsight/worker.py` | The background worker that computes queued reports |
-| `backend/migrations/` | Alembic migrations (001 schema, 002 report price source) |
+| `backend/migrations/` | Alembic migrations (001 schema, 002 report price source, 003 price cache) |
 | `backend/tests/` | Automated tests |
 | `conformance/` | Black-box tests: the running service against the contract |
+| `scripts/` | `race.py`: fires simultaneous requests at the credits to show they are never oversold |
 | `frontend/` | The web app (and a developer lab at `/lab`) |
 | `docs/` | Data model and design notes |
 | `.github/workflows/` | CI pipeline |
 
 ## Features
 
-- Sign in with email and password, get a 15-minute Bearer token (JWT)
+- Create an account (3 starter credits) or sign in, and get a 15-minute Bearer token (JWT).
+  Both are rate limited (`429 rate_limited` + `Retry-After`) against password guessing
 - Portfolios and positions; you only ever see your own (someone else's is a 404, like a missing one)
+- Portfolio value, free: what each lot cost, what it is worth now (split-adjusted) and a weekly
+  value chart (`GET /portfolios/{id}/valuation`). The add-lot form previews a lot's value as you type
+  (`GET /tickers/{ticker}/lot-value`)
+- A price cache (migration 003) in front of the provider: answers are kept for 6 hours, and if
+  the provider is down, the last copy is served instead of an error
 - Plans with credits: personal plans, and shared plans whose owner adds and removes members
 - Request a hindsight report: holds one credit per ticker on your plan and queues the work
   (202 + polling). Safe under concurrency (`SELECT ... FOR UPDATE`) and safe to retry
   (`Idempotency-Key`)
 - A background worker computes each report from market prices, charges the held credits, or
   retries with backoff and releases them if it can't finish
+- Your reports from any device: `GET /hindsight-reports`
 - Price history for charts: `GET /tickers/{ticker}/prices`
 - Health checks: `/health/live` (process up) and `/health/ready` (database reachable)
 
@@ -73,6 +81,27 @@ Real market data: put a free [Tiingo](https://www.tiingo.com) key in `.env` as
 `HINDSIGHT_TIINGO_API_KEY`. Without one, the app uses generated demo prices and says so on screen.
 
 More workers: `docker compose up -d --scale worker=3` (jobs are claimed with `SKIP LOCKED`).
+
+### The concurrency check (the credits race)
+
+`scripts/race.py` signs up a new user (3 credits) and fires 20 report requests at the same instant.
+Exactly 3 are accepted and 17 get `402`; the plan never goes below zero. Local servers only.
+
+```bash
+python -m uv run scripts/race.py              # or --requests 50
+```
+
+### Simulating a price outage (failure handling)
+
+Set `HINDSIGHT_SIMULATE_PRICE_OUTAGE=true` and restart the API and worker: every price lookup now
+fails like a real outage. A report requested meanwhile is retried with backoff (10, 20, 40, 80 s);
+turn the switch back off and the next retry finishes it, or leave it on and after 5 tries the
+report fails and its credits are released. Valuations keep working from the price cache.
+
+```bash
+HINDSIGHT_SIMULATE_PRICE_OUTAGE=true docker compose up -d api worker   # outage on
+docker compose up -d api worker                                        # back to normal
+```
 
 ### Without Docker (API and tests)
 

@@ -1,6 +1,6 @@
 # Data model
 
-Status: **accepted**, implemented by migration `001_initial_schema` (`backend/migrations/versions/`).
+Status: **accepted**, implemented by migrations `001` to `003` (`backend/migrations/versions/`).
 Database: PostgreSQL 18. IDs are opaque random strings with a type prefix (`us_`, `pl_`, `pf_`, `ps_`, `rp_`, `jb_`).
 
 ## UML class diagram
@@ -100,6 +100,16 @@ classDiagram
         +last_error : text NULL
     }
 
+    class PriceCache {
+        <<table price_cache, migration 003>>
+        +ticker : text PK
+        +source : demo | tiingo PK
+        +start_day : date
+        +end_day : date
+        +fetched_at : timestamptz
+        +bars : jsonb
+    }
+
     User "1" --> "1..*" Plan : owns
     User "1" --> "1" PlanMember : belongs via
     Plan "1" --> "1..*" PlanMember : has members
@@ -156,4 +166,4 @@ stateDiagram-v2
 |---|---|---|
 | 001 | `initial_schema` | All tables above |
 | 002 | `report_price_source` | `reports.price_source` (demo or tiingo): expand-only, nullable, backward-compatible |
-| 003 | `price_cache` | Cached daily closes, so repeated reports don't call the provider again (planned) |
+| 003 | `price_cache` | One row per (ticker, source): the provider's daily bars as JSON, kept 6 hours, served stale if the provider is down. Expand-only (a new table) |

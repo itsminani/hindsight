@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Hindsight API
-  version: 1.0.0
+  version: 1.1.0
   summary: See what your past stock sales really cost you.
   description: |
     Hindsight compares what an investor received when they sold a stock with what the same shares
@@ -31,6 +31,18 @@ info:
     | `internal_error` | 500 | yes, with backoff |
     | `price_provider_unavailable` | 503 | yes, with backoff |
 
+    **Changelog.** Every change so far is backward compatible (additive): new operations, new optional
+    response fields, and new error codes (which clients already treat as non-retryable). A client written
+    against 1.0.0 keeps working unchanged.
+
+    | version | change | why it is compatible |
+    |---|---|---|
+    | 1.1.0 | `GET /portfolios/{portfolioId}/valuation` | new operation |
+    | 1.1.0 | `GET /tickers/{ticker}/lot-value` | new operation |
+    | 1.1.0 | `GET /hindsight-reports` | new operation |
+    | 1.1.0 | `POST /auth/signup`, codes `email_taken` and `rate_limited` (429 on both auth operations) | new operation; new codes |
+    | 1.0.0 | `Report.priceSource`, `GET /tickers/{ticker}/prices`, code `price_provider_unavailable` (Nov 14, added to the first draft before the milestone) | new field (clients ignore unknown fields); new operation; new code |
+    | 1.0.0 | first published version (milestone, Nov 17) | |
 servers:
   # Relative on purpose: "Try it out" in /docs calls the same host that served the page, so it
   # works on localhost, 127.0.0.1 or any deployment without CORS.
