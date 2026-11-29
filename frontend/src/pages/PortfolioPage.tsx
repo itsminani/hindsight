@@ -217,7 +217,13 @@ function ValueSummary({ portfolioId }: { portfolioId: string }) {
           </Link>
         )}
       </div>
-      {unpriced.length > 0 && (
+      {v.needsOwnKey && (
+        <p className="notice" style={{ marginTop: 12 }}>
+          You've priced your free stocks with Hindsight's market data, so some lots have no price. Add your
+          own free Tiingo key, or switch to demo prices, in <Link to="/settings">Settings</Link>.
+        </p>
+      )}
+      {unpriced.length > 0 && !v.needsOwnKey && (
         <p className="notice" style={{ marginTop: 12 }}>
           No prices for {unpriced.map((lot) => lot.ticker).join(", ")}, so{" "}
           {unpriced.length === 1 ? "it is" : "they are"} left out of the total. Check the ticker symbol.
@@ -383,9 +389,11 @@ function LotPreviewCard({ preview }: { preview: ReturnType<typeof useLotPreview>
     const message =
       code === "not_found"
         ? "We couldn't find prices for that symbol. Check the spelling (for example AAPL, not Apple)."
-        : code === "price_provider_unavailable"
-          ? "Prices are unavailable right now. You can still add the lot."
-          : preview.error.message;
+        : code === "tiingo_key_needed"
+          ? "You've used your free stocks on Hindsight's market data. Add your own free Tiingo key in Settings (or use demo prices) to price new stocks."
+          : code === "price_provider_unavailable"
+            ? "Prices are unavailable right now. You can still add the lot."
+            : preview.error.message;
     return <div className="preview notice">{message}</div>;
   }
   const v = preview.data!;

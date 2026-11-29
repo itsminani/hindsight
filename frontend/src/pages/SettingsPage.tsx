@@ -18,7 +18,7 @@ const SOURCES: Record<
   },
   server_key: {
     label: "Hindsight's shared key",
-    text: "Real market data through this server's key. Add your own so you don't share its limits.",
+    text: "Real market data on Hindsight's key, free for a few stocks. Add your own key for as many as you like.",
     tone: "done",
   },
   demo: {
@@ -50,6 +50,7 @@ export function SettingsPage() {
           {status.isError && <p className="notice error">{status.error.message}</p>}
           {status.data && <KeyStatus status={status.data} />}
           {status.data && <KeyForm saved={status.data.saved} />}
+          {status.data && !status.data.saved && <DemoSwitch status={status.data} />}
         </section>
 
         <section className="panel panel-pad stack" style={{ alignContent: "start" }}>
@@ -86,7 +87,61 @@ function KeyStatus({ status }: { status: Schemas["TiingoKeyStatus"] }) {
         </div>
       )}
       <p className="small muted">{source.text}</p>
+      {!status.saved && !status.useDemoPrices && status.pricesFrom === "server_key" && (
+        <FreeStocksMeter used={status.freeStocksUsed} limit={status.freeStocksLimit} />
+      )}
     </div>
+  );
+}
+
+/** How many of the free stocks on Hindsight's key are used: a thin bar plus "3 of 10". */
+function FreeStocksMeter({ used, limit }: { used: number; limit: number }) {
+  const full = used >= limit;
+  return (
+    <div className="stack" style={{ gap: 6 }}>
+      <div className="row small" style={{ justifyContent: "space-between" }}>
+        <span className="muted">Free stocks on Hindsight's key</span>
+        <span className="num">
+          {used} of {limit}
+        </span>
+      </div>
+      <div className="meter" role="meter" aria-valuemin={0} aria-valuemax={limit} aria-valuenow={used}>
+        <span
+          style={{ width: `${Math.min(used / Math.max(limit, 1), 1) * 100}%` }}
+          className={full ? "full" : ""}
+        />
+      </div>
+      {full && (
+        <span className="small" style={{ color: "var(--loss)" }}>
+          All used: add your own key below for more stocks, or switch to demo prices.
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** "Use demo prices instead": a small switch for people who don't want to get a key. */
+function DemoSwitch({ status }: { status: Schemas["TiingoKeyStatus"] }) {
+  const queryClient = useQueryClient();
+  const change = useMutation({
+    mutationFn: async (enabled: boolean) => unwrap(await api.PUT("/me/demo-prices", { body: { enabled } })),
+    onSuccess: (next) => {
+      toast.success(next.useDemoPrices ? "Using demo prices" : "Back to real prices");
+      void queryClient.invalidateQueries({ queryKey: keys.tiingoKey });
+      void queryClient.invalidateQueries({ queryKey: keys.portfolios });
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  return (
+    <label className="row small" style={{ gap: 8, cursor: "pointer" }}>
+      <input
+        type="checkbox"
+        checked={status.useDemoPrices}
+        disabled={change.isPending}
+        onChange={(e) => change.mutate(e.target.checked)}
+      />
+      Use demo prices instead (generated, clearly labelled; no key needed)
+    </label>
   );
 }
 

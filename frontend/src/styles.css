@@ -671,6 +671,21 @@ select {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Free stocks meter (Settings). */
+.meter {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--rule);
+  overflow: hidden;
+}
+.meter span {
+  display: block;
+  height: 100%;
+  background: var(--gain);
+}
+.meter span.full {
+  background: var(--loss);
+}
 /* Hover card on the value chart. */
 .chart-tip {
   display: grid;

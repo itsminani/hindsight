@@ -67,7 +67,9 @@ export function SignInPage({ mode = "signin" }: { mode?: "signin" | "signup" }) 
           <div>
             <h1>{signingUp ? "Create your account" : "Welcome back"}</h1>
             <p className="muted" style={{ marginTop: 6 }}>
-              {signingUp ? "Free to start: you get 3 report credits." : "Sign in to your Hindsight account."}
+              {signingUp
+                ? "Free to start: 3 report credits, and real prices for 10 stocks. Add your own free Tiingo key for more."
+                : "Sign in to your Hindsight account."}
             </p>
           </div>
           <div className="field">
