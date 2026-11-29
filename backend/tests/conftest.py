@@ -6,6 +6,7 @@ Without a reachable PostgreSQL they are skipped locally, but they FAIL in CI (CI
 broken pipeline can never pass by silently skipping them.
 """
 
+import base64
 import os
 from pathlib import Path
 
@@ -90,6 +91,8 @@ def uow(clean_database: Database) -> PostgresUnitOfWork:
 
 
 TEST_JWT_SECRET = "test-secret-" + "x" * 32
+# A Fernet key is 32 bytes, url-safe base64. Test-only, like the JWT secret.
+TEST_ENCRYPTION_KEY = base64.urlsafe_b64encode(b"hindsight-test-key-32-bytes-long").decode()
 DEMO_PASSWORD = "demo-password"
 
 
@@ -109,7 +112,14 @@ def app(seeded_database: Database):
     from hindsight.main import create_app
 
     url = seeded_database.engine.url.render_as_string(hide_password=False)
-    return create_app(Settings(database_url=url, jwt_secret=TEST_JWT_SECRET, _env_file=None))
+    return create_app(
+        Settings(
+            database_url=url,
+            jwt_secret=TEST_JWT_SECRET,
+            encryption_key=TEST_ENCRYPTION_KEY,
+            _env_file=None,
+        )
+    )
 
 
 @pytest.fixture

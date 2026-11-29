@@ -27,6 +27,7 @@ info:
     | `validation_error` | 422 | no, fix the request |
     | `idempotency_key_required` | 422 | no, add the header |
     | `position_not_sold` | 422 | no |
+    | `tiingo_key_rejected` | 422 | no, check the key |
     | `rate_limited` | 429 | yes, after `Retry-After` seconds |
     | `internal_error` | 500 | yes, with backoff |
     | `price_provider_unavailable` | 503 | yes, with backoff |
@@ -37,6 +38,7 @@ info:
 
     | version | change | why it is compatible |
     |---|---|---|
+    | 1.2.0 | `GET`, `PUT` and `DELETE /me/tiingo-key`, code `tiingo_key_rejected` | new operations; new code |
     | 1.2.0 | `valueIfKept` on a valuation and its sold lots; `cash` and `valueIfKept` in each week of `history` | new response fields |
     | 1.1.0 | `GET /portfolios/{portfolioId}/valuation` | new operation |
     | 1.1.0 | `GET /tickers/{ticker}/lot-value` | new operation |
@@ -55,6 +57,7 @@ tags:
   - name: reports
   - name: plans
   - name: prices
+  - name: settings
   - name: health
 security:
   - bearerAuth: []
@@ -449,6 +452,67 @@ paths:
         "403": { $ref: "#/components/responses/NotPlanOwner" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /me/tiingo-key:
+    get:
+      tags: [settings]
+      operationId: getMyTiingoKey
+      summary: Whether the caller saved their own Tiingo API key, and where their prices come from.
+      responses:
+        "200":
+          description: The key's status (never the key itself).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TiingoKeyStatus" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    put:
+      tags: [settings]
+      operationId: saveMyTiingoKey
+      summary: Save the caller's own Tiingo API key, so their prices are real market data.
+      description: |
+        The key is checked with Tiingo first, then stored encrypted; it is never returned (only its
+        last 4 characters). From then on, everything done for this user (valuations, lot previews,
+        price charts and their reports) uses it. Saving again replaces the key. Rate limited per user,
+        since each attempt calls Tiingo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [apiKey]
+              properties:
+                apiKey:
+                  type: string
+                  pattern: "^[A-Za-z0-9]{20,64}$"
+                  description: The API token from tiingo.com (Account > API > Token).
+      responses:
+        "200":
+          description: Saved.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TiingoKeyStatus" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422":
+          description: Not a key (`validation_error`), or Tiingo refused it (`tiingo_key_rejected`). Nothing is saved.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503":
+          description: Tiingo couldn't be reached to check the key (`price_provider_unavailable`); nothing is saved, retry later.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+    delete:
+      tags: [settings]
+      operationId: removeMyTiingoKey
+      summary: Forget the caller's Tiingo key; their prices go back to the server's. Idempotent.
+      responses:
+        "204":
+          description: Removed (or there was none).
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -827,6 +891,23 @@ components:
           description: |
             Sold lots only: what the sale money would be worth today had the shares been kept
             (split- and dividend-adjusted), the same figure a hindsight report calls "worth today".
+    TiingoKeyStatus:
+      type: object
+      additionalProperties: false
+      required: [saved, last4, pricesFrom]
+      properties:
+        saved:
+          type: boolean
+          description: True when the caller saved their own key.
+        last4:
+          type: ["string", "null"]
+          description: The last 4 characters of the saved key, to recognise it; null when none is saved.
+        pricesFrom:
+          type: string
+          enum: [own_key, server_key, demo]
+          description: |
+            Where the caller's prices come from now: their own key, the server's key, or generated
+            demo prices (always labelled "demo").
     LotPreview:
       type: object
       additionalProperties: false

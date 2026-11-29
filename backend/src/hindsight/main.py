@@ -6,22 +6,21 @@ from contextlib import asynccontextmanager
 import yaml
 from fastapi import FastAPI
 
-from hindsight.api import auth, health, plans, portfolios, prices, reports
+from hindsight.api import auth, health, me, plans, portfolios, prices, reports
 from hindsight.api.errors import register_error_handlers
 from hindsight.api.middleware import RequestIdMiddleware
 from hindsight.api.rate_limit import RateLimiter
 from hindsight.config import Settings, get_settings
-from hindsight.integrations.factory import price_provider_from
 from hindsight.logging_setup import configure_logging
 from hindsight.repositories.db import Database
 from hindsight.repositories.postgres import PostgresUnitOfWork
 from hindsight.service.auth import AuthService, TokenService
 from hindsight.service.plans import PlanService
 from hindsight.service.portfolios import PortfolioService
-from hindsight.service.price_cache import CachedPriceProvider
 from hindsight.service.prices import PriceService
 from hindsight.service.reports import ReportService
 from hindsight.service.valuation import ValuationService
+from hindsight.wiring import market_data_from
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -54,6 +53,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(reports.router)
     app.include_router(plans.router)
     app.include_router(prices.router)
+    app.include_router(me.router)
 
     # Swagger UI (/docs) shows the hand-written contract
     contract = yaml.safe_load(settings.contract_path.read_text(encoding="utf-8"))
@@ -76,6 +76,7 @@ def _wire_services(app: FastAPI, settings: Settings, database: Database | None) 
         "plan_service",
         "price_service",
         "valuation_service",
+        "market_data",
     ):
         setattr(app.state, name, None)
     if database is None:
@@ -91,9 +92,9 @@ def _wire_services(app: FastAPI, settings: Settings, database: Database | None) 
     app.state.portfolio_service = PortfolioService(uow_factory)
     app.state.report_service = ReportService(uow_factory)
     app.state.plan_service = PlanService(uow_factory)
-    prices = CachedPriceProvider(price_provider_from(settings), uow_factory)
-    app.state.price_service = PriceService(prices)
-    app.state.valuation_service = ValuationService(uow_factory, prices)
+    app.state.market_data = market = market_data_from(settings, uow_factory)
+    app.state.price_service = PriceService(market.prices_for)
+    app.state.valuation_service = ValuationService(uow_factory, market.prices_for)
 
 
 app = create_app()

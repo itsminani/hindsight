@@ -77,8 +77,14 @@ Demo accounts (password: `HINDSIGHT_SEED_PASSWORD` from `.env`):
 | bob@example.com | Member of Alice's plan |
 | carol@example.com | Personal plan with 1 credit (shows `402 insufficient_credits`) |
 
-Real market data: put a free [Tiingo](https://www.tiingo.com) key in `.env` as
-`HINDSIGHT_TIINGO_API_KEY`. Without one, the app uses generated demo prices and says so on screen.
+Real market data comes from [Tiingo](https://www.tiingo.com) (a free account is enough):
+
+- each user can save their own key under **Settings** in the app. It is checked with Tiingo, stored
+  encrypted with `HINDSIGHT_ENCRYPTION_KEY`, never sent back, and used for everything done for that
+  user (valuations, previews, charts and their reports);
+- the server can also have a default key, `HINDSIGHT_TIINGO_API_KEY` in `.env`, for users without one.
+
+With neither, the app uses generated demo prices and says so on screen.
 
 More workers: `docker compose up -d --scale worker=3` (jobs are claimed with `SKIP LOCKED`).
 

@@ -35,6 +35,14 @@ class UserRepository(ABC):
     def add(self, user: User) -> None:
         """Store a new user. Raises EmailAlreadyUsed if another user already has this email."""
 
+    @abstractmethod
+    def get_tiingo_key(self, user_id: str) -> str | None:
+        """Return the user's saved Tiingo key, still encrypted (sealed), or None."""
+
+    @abstractmethod
+    def set_tiingo_key(self, user_id: str, sealed: str | None) -> None:
+        """Save the user's encrypted Tiingo key, or remove it (None)."""
+
 
 class PlanRepository(ABC):
     """Home of plans, their credits, and who belongs to which plan."""

@@ -1,6 +1,6 @@
 # Data model
 
-Status: **accepted**, implemented by migrations `001` to `003` (`backend/migrations/versions/`).
+Status: **accepted**, implemented by migrations `001` to `004` (`backend/migrations/versions/`).
 Database: PostgreSQL 18. IDs are opaque random strings with a type prefix (`us_`, `pl_`, `pf_`, `ps_`, `rp_`, `jb_`).
 
 ## UML class diagram
@@ -17,6 +17,7 @@ classDiagram
         +email : text UNIQUE
         +password_hash : text
         +created_at : timestamptz
+        +tiingo_key_sealed : text NULL
     }
 
     class Plan {
@@ -167,3 +168,4 @@ stateDiagram-v2
 | 001 | `initial_schema` | All tables above |
 | 002 | `report_price_source` | `reports.price_source` (demo or tiingo): expand-only, nullable, backward-compatible |
 | 003 | `price_cache` | One row per (ticker, source): the provider's daily bars as JSON, kept 6 hours, served stale if the provider is down. Expand-only (a new table) |
+| 004 | `user_tiingo_key` | `users.tiingo_key_sealed`: the user's own Tiingo key, encrypted with `HINDSIGHT_ENCRYPTION_KEY` (Fernet), never stored in plain text. Expand-only, nullable, backward-compatible |

@@ -56,6 +56,8 @@ class User(Base):
     email: Mapped[str] = mapped_column(Text, unique=True)
     password_hash: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = _created_at()
+    # The user's own Tiingo API key, encrypted (service/secret_box.py). NULL: use the server's prices.
+    tiingo_key_sealed: Mapped[str | None] = mapped_column(Text)
 
 
 class Plan(Base):

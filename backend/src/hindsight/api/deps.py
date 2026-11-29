@@ -11,6 +11,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from hindsight.api.rate_limit import RateLimiter
 from hindsight.service.auth import AuthService, TokenService
 from hindsight.service.errors import Unauthorized
+from hindsight.service.market_data import MarketData
 from hindsight.service.plans import PlanService
 from hindsight.service.portfolios import PortfolioService
 from hindsight.service.prices import PriceService
@@ -67,6 +68,11 @@ def get_plan_service(request: Request) -> PlanService:
 def get_price_service(request: Request) -> PriceService:
     """The PriceService built once in main.py."""
     return _service(request, "price_service")
+
+
+def get_market_data(request: Request) -> MarketData:
+    """The MarketData service (each user's price provider and Tiingo key) built once in main.py."""
+    return _service(request, "market_data")
 
 
 def current_user_id(

@@ -26,6 +26,7 @@ _STATUS_FOR_CODE = {
     "already_member": 409,
     "email_taken": 409,
     "price_provider_unavailable": 503,
+    "tiingo_key_rejected": 422,
 }
 
 

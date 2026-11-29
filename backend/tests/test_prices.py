@@ -127,3 +127,36 @@ def test_simulated_outage_is_refused_in_production():
 
     with pytest.raises(RuntimeError):
         price_provider_from(Settings(env="production", simulate_price_outage=True, _env_file=None))
+
+
+@pytest.mark.parametrize(
+    ("status", "works"),
+    [(200, True), (401, False), (403, False)],
+    ids=["valid", "unauthorized", "invalid-token"],
+)
+def test_tiingo_key_check(status, works):
+    """200 means the key works; 401/403 (Tiingo: "Invalid token.") means it doesn't."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        """Answer the key check; the key travels in the header, never in the URL."""
+        assert request.headers["Authorization"] == "Token test-key"
+        assert "test-key" not in str(request.url)
+        return httpx.Response(status, json={})
+
+    assert _tiingo(handler).key_works() is works
+
+
+@pytest.mark.parametrize(
+    "response", [httpx.Response(500, text="oops"), None], ids=["server-error", "timeout"]
+)
+def test_tiingo_key_check_cannot_tell_when_tiingo_is_down(response):
+    """Anything else means "we don't know yet": ProviderUnavailable, so nothing is saved."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        """A broken or silent Tiingo."""
+        if response is None:
+            raise httpx.ConnectTimeout("no answer", request=request)
+        return response
+
+    with pytest.raises(ProviderUnavailable):
+        _tiingo(handler).key_works()

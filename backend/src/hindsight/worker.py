@@ -12,12 +12,11 @@ import signal
 import threading
 
 from hindsight.config import get_settings
-from hindsight.integrations.factory import price_provider_from
 from hindsight.logging_setup import configure_logging
 from hindsight.repositories.db import Database
 from hindsight.repositories.postgres import PostgresUnitOfWork
-from hindsight.service.price_cache import CachedPriceProvider
 from hindsight.service.report_jobs import ReportProcessor
+from hindsight.wiring import market_data_from
 
 log = logging.getLogger("hindsight.worker")
 
@@ -32,13 +31,13 @@ def main() -> None:
         """A new unit of work (one transaction) per use."""
         return PostgresUnitOfWork(database)
 
-    prices = CachedPriceProvider(price_provider_from(settings), uow_factory)
-    processor = ReportProcessor(uow_factory, prices)
+    market = market_data_from(settings, uow_factory)
+    processor = ReportProcessor(uow_factory, market.prices_for)  # each report uses its requester's key
 
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     signal.signal(signal.SIGINT, lambda *_: stop.set())
-    log.info("worker started", extra={"priceSource": prices.source.value})
+    log.info("worker started", extra={"priceSource": market.default.source.value})
 
     while not stop.is_set():
         try:

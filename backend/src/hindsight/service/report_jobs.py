@@ -20,6 +20,7 @@ from hindsight.domain.models import (
 )
 from hindsight.integrations.interfaces import PriceProvider, ProviderUnavailable, UnknownTicker
 from hindsight.repositories.interfaces import UnitOfWork
+from hindsight.service.market_data import PricesFor
 
 log = logging.getLogger(__name__)
 
@@ -37,11 +38,11 @@ class ReportProcessor:
     """Takes queued report jobs one at a time and finishes them."""
 
     def __init__(
-        self, uow_factory: Callable[[], UnitOfWork], prices: PriceProvider, today: date | None = None
+        self, uow_factory: Callable[[], UnitOfWork], prices_for: PricesFor, today: date | None = None
     ):
-        """uow_factory: new unit of work per transaction. prices: the market-data provider."""
+        """uow_factory: new unit of work per transaction. prices_for: each user's market-data provider."""
         self._uow_factory = uow_factory
-        self._prices = prices
+        self._prices_for = prices_for
         self._today = today
 
     def run_once(self) -> bool:
@@ -64,8 +65,9 @@ class ReportProcessor:
             return
 
         sell_dates = {p.id: p.sell_date for p in portfolio.positions}
+        prices = self._prices_for(report.requested_by)  # the key of the user who asked for it
         try:
-            self._fill_results(report, sell_dates)
+            self._fill_results(report, sell_dates, prices)
         except ReportFailed as error:
             self._finish(report, job, failure=str(error))
         except ProviderUnavailable as error:
@@ -80,7 +82,7 @@ class ReportProcessor:
         else:
             self._finish(report, job)
 
-    def _fill_results(self, report: Report, sell_dates: dict) -> None:
+    def _fill_results(self, report: Report, sell_dates: dict, prices: PriceProvider) -> None:
         """Fill each item's money values from the provider's prices (one call per ticker)."""
         today = self._today or date.today()
         bars_by_ticker: dict[str, list[PriceBar]] = {}
@@ -91,7 +93,7 @@ class ReportProcessor:
             if item.ticker not in bars_by_ticker:
                 earliest = min(d for d in sell_dates.values() if d is not None)
                 try:
-                    bars_by_ticker[item.ticker] = self._prices.daily_bars(
+                    bars_by_ticker[item.ticker] = prices.daily_bars(
                         item.ticker, earliest - timedelta(days=10), today
                     )
                 except UnknownTicker as error:
@@ -102,6 +104,7 @@ class ReportProcessor:
                 raise ReportFailed(f"We have no price for {item.ticker} on {sold_on.isoformat()}")
             values = hindsight_values(item.shares, at_sale, bars[-1])
             item.sold_for, item.worth_today, item.difference = values
+        report.price_source = prices.source.value  # saved with the results: demo prices stay labelled
 
     def _finish(self, report: Report, job: Job, failure: str | None = None) -> None:
         """One transaction: lock the plan, then charge (success) or release (failure) the credits."""
@@ -116,7 +119,6 @@ class ReportProcessor:
                 plan.charge(report.credits_held)
                 report.status = ReportStatus.DONE
                 report.credits_charged = report.credits_held
-                report.price_source = self._prices.source.value
                 uow.jobs.finish(job.id)
             else:
                 plan.release(report.credits_held)  # compensation: the credits go back

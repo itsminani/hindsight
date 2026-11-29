@@ -18,7 +18,11 @@ class Settings(BaseSettings):
     seed_password: password given to the demo users by the seed script (local/demo only).
     jwt_secret: key that signs access tokens (32+ characters). No default, like database_url.
     token_lifetime_seconds: how long an access token stays valid (15 minutes).
-    tiingo_api_key: market-data API key (a secret). Without it, demo prices are used.
+    tiingo_api_key: the server's market-data API key (a secret). Users can also save their own in
+        Settings; with neither, demo prices are used.
+    encryption_key: Fernet key that encrypts the Tiingo keys users save (a secret, no default,
+        like jwt_secret). Generate one with:
+        python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
     worker_poll_seconds: how long the worker sleeps when the queue is empty.
     auth_attempts_per_minute: sign-in attempts per email, and sign-ups per client, allowed each minute.
     simulate_price_outage: demos only. Every price lookup fails, to show retries and compensation.
@@ -34,6 +38,7 @@ class Settings(BaseSettings):
     jwt_secret: str | None = None
     token_lifetime_seconds: int = 900
     tiingo_api_key: str | None = None
+    encryption_key: str | None = None
     worker_poll_seconds: float = 1.0
     auth_attempts_per_minute: int = 10
     simulate_price_outage: bool = False
@@ -49,6 +54,12 @@ class Settings(BaseSettings):
         if not self.jwt_secret:
             raise RuntimeError("HINDSIGHT_JWT_SECRET is not set (see .env.example)")
         return self.jwt_secret
+
+    def require_encryption_key(self) -> str:
+        """Return the key that encrypts saved API keys, or stop with a clear message if it was never set."""
+        if not self.encryption_key:
+            raise RuntimeError("HINDSIGHT_ENCRYPTION_KEY is not set (see .env.example)")
+        return self.encryption_key
 
 
 @lru_cache

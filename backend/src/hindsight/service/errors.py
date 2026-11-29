@@ -92,3 +92,10 @@ class PriceProviderUnavailable(ServiceError):
 
     code = "price_provider_unavailable"
     title = "Market data is unavailable right now"
+
+
+class TiingoKeyRejected(ServiceError):
+    """Tiingo says the API key a user tried to save is not valid."""
+
+    code = "tiingo_key_rejected"
+    title = "Tiingo did not accept this API key"

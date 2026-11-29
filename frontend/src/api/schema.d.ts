@@ -312,6 +312,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/tiingo-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the caller saved their own Tiingo API key, and where their prices come from. */
+        get: operations["getMyTiingoKey"];
+        /**
+         * Save the caller's own Tiingo API key, so their prices are real market data.
+         * @description The key is checked with Tiingo first, then stored encrypted; it is never returned (only its
+         *     last 4 characters). From then on, everything done for this user (valuations, lot previews,
+         *     price charts and their reports) uses it. Saving again replaces the key. Rate limited per user,
+         *     since each attempt calls Tiingo.
+         */
+        put: operations["saveMyTiingoKey"];
+        post?: never;
+        /** Forget the caller's Tiingo key; their prices go back to the server's. Idempotent. */
+        delete: operations["removeMyTiingoKey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -518,6 +543,18 @@ export interface components {
              *     (split- and dividend-adjusted), the same figure a hindsight report calls "worth today".
              */
             valueIfKept?: components["schemas"]["Money"];
+        };
+        TiingoKeyStatus: {
+            /** @description True when the caller saved their own key. */
+            saved: boolean;
+            /** @description The last 4 characters of the saved key, to recognise it; null when none is saved. */
+            last4: string | null;
+            /**
+             * @description Where the caller's prices come from now: their own key, the server's key, or generated
+             *     demo prices (always labelled "demo").
+             * @enum {string}
+             */
+            pricesFrom: "own_key" | "server_key" | "demo";
         };
         LotPreview: {
             ticker: components["schemas"]["Ticker"];
@@ -1184,6 +1221,93 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["NotPlanOwner"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getMyTiingoKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The key's status (never the key itself). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TiingoKeyStatus"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    saveMyTiingoKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The API token from tiingo.com (Account > API > Token). */
+                    apiKey: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TiingoKeyStatus"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not a key (`validation_error`), or Tiingo refused it (`tiingo_key_rejected`). Nothing is saved. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: components["responses"]["RateLimited"];
+            /** @description Tiingo couldn't be reached to check the key (`price_provider_unavailable`); nothing is saved, retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    removeMyTiingoKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed (or there was none). */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
         };
     };
 }

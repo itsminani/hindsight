@@ -77,7 +77,7 @@ def test_success_fills_results_and_charges_the_held_credits(setup):
     report_id = _request(setup, "AAPL", "NVDA")
     assert _plan(setup) == (8, 2)
 
-    processor = ReportProcessor(setup["uow"], DemoPriceProvider(today=TODAY), today=TODAY)
+    processor = ReportProcessor(setup["uow"], lambda _user: DemoPriceProvider(today=TODAY), today=TODAY)
     assert processor.run_once() is True
     assert processor.run_once() is False  # queue empty
 
@@ -101,7 +101,7 @@ def test_unknown_ticker_fails_the_report_and_releases_the_credits(setup, monkeyp
             """Delegates with a ZZ ticker, which the demo provider doesn't know."""
             return super().daily_bars("ZZ" + ticker, start, end)
 
-    ReportProcessor(setup["uow"], Unknown(today=TODAY), today=TODAY).run_once()
+    ReportProcessor(setup["uow"], lambda _user: Unknown(today=TODAY), today=TODAY).run_once()
     with setup["uow"]() as uow:
         report = uow.reports.get(report_id)
     assert report.status is ReportStatus.FAILED and "AAPL" in report.failure_reason
@@ -112,7 +112,7 @@ def test_unknown_ticker_fails_the_report_and_releases_the_credits(setup, monkeyp
 def test_provider_down_retries_with_backoff_then_gives_up(setup, monkeypatch):
     """Temporary errors put the job back in the queue for later; after MAX_ATTEMPTS, fail + release."""
     report_id = _request(setup, "AAPL")
-    processor = ReportProcessor(setup["uow"], DownProvider(), today=TODAY)
+    processor = ReportProcessor(setup["uow"], lambda _user: DownProvider(), today=TODAY)
 
     processor.run_once()
     job = _job(setup, report_id)
@@ -139,7 +139,10 @@ def test_a_job_whose_worker_died_is_picked_up_again(setup):
             ),
             {"r": report_id},
         )
-    assert ReportProcessor(setup["uow"], DemoPriceProvider(today=TODAY), today=TODAY).run_once() is True
+    assert (
+        ReportProcessor(setup["uow"], lambda _user: DemoPriceProvider(today=TODAY), today=TODAY).run_once()
+        is True
+    )
     assert _job(setup, report_id).status == "done"
 
 
@@ -152,7 +155,7 @@ def test_two_workers_never_process_the_same_job(setup):
 
     def work(n: int) -> None:
         """Keep taking jobs until the queue is empty."""
-        processor = ReportProcessor(setup["uow"], DemoPriceProvider(today=TODAY), today=TODAY)
+        processor = ReportProcessor(setup["uow"], lambda _user: DemoPriceProvider(today=TODAY), today=TODAY)
         while processor.run_once():
             processed[n] += 1
 

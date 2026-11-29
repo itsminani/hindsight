@@ -256,3 +256,17 @@ class ReportListOut(ApiModel):
     """GET /hindsight-reports response."""
 
     items: list[ReportSummaryOut]
+
+
+class TiingoKeyRequest(RequestModel):
+    """PUT /me/tiingo-key body. Tiingo keys are 40 letters and digits; anything else is a typo."""
+
+    api_key: str = Field(pattern=r"^[A-Za-z0-9]{20,64}$")
+
+
+class TiingoKeyOut(ApiModel):
+    """GET and PUT /me/tiingo-key response. Never the key itself: only its last 4 characters."""
+
+    saved: bool
+    last4: str | None
+    prices_from: str

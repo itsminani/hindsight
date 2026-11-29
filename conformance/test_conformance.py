@@ -56,6 +56,18 @@ def test_portfolio_valuation(client, alice, bob):
     assert client.get(f"/portfolios/{pid}/valuation", headers=bob).status_code == 404
 
 
+def test_tiingo_key_settings(client):
+    """A new user has no key; a malformed key is 422 (Tiingo is never called); removing is 204, twice."""
+    email = f"conformance-{uuid.uuid4().hex[:8]}@example.com"
+    created = client.post("/auth/signup", json={"email": email, "password": "conformance-passphrase"})
+    token = {"Authorization": f"Bearer {created.json()['accessToken']}"}
+    status = client.get("/me/tiingo-key", headers=token).json()
+    assert status["saved"] is False and status["last4"] is None
+    assert client.put("/me/tiingo-key", json={"apiKey": "not a key"}, headers=token).status_code == 422
+    assert client.delete("/me/tiingo-key", headers=token).status_code == 204
+    assert client.delete("/me/tiingo-key", headers=token).status_code == 204
+
+
 def test_unauthorized_everywhere(client):
     """Every protected operation without a token is a contract-shaped 401."""
     calls = [
@@ -64,6 +76,7 @@ def test_unauthorized_everywhere(client):
         ("GET", "/hindsight-reports/rp_x"), ("GET", "/plans/me"), ("POST", "/plans/me/members"),
         ("GET", "/tickers/AAPL/prices?from=2024-01-01"),
         ("DELETE", "/plans/me/members/us_x"),
+        ("GET", "/me/tiingo-key"), ("PUT", "/me/tiingo-key"), ("DELETE", "/me/tiingo-key"),
     ]
     for method, path in calls:
         assert client.request(method, path, json={}).status_code == 401, (method, path)

@@ -61,6 +61,8 @@ jobs:
       HINDSIGHT_DATABASE_URL: postgresql+psycopg://hindsight:ci-only-password@127.0.0.1:5432/hindsight
       # The app refuses to start without a signing key, even for tests; this one is CI-only.
       HINDSIGHT_JWT_SECRET: ci-only-jwt-secret-for-the-test-job
+      # Same for the key that encrypts saved Tiingo keys (a Fernet key: 32 bytes, base64). CI-only.
+      HINDSIGHT_ENCRYPTION_KEY: Y2ktb25seS1lbmNyeXB0aW9uLWtleS1mb3ItdGVzdHM=
       # GitHub sets CI=true, so database tests FAIL (never skip) if PostgreSQL is unreachable.
     steps:
       - uses: actions/checkout@v5
@@ -133,6 +135,7 @@ jobs:
     env:
       POSTGRES_PASSWORD: ci-only-password
       HINDSIGHT_JWT_SECRET: ci-only-jwt-secret-not-used-anywhere-else
+      HINDSIGHT_ENCRYPTION_KEY: Y2ktb25seS1lbmNyeXB0aW9uLWtleS1mb3Itc3RhY2s=
       HINDSIGHT_SEED_PASSWORD: ci-only-demo-password
     steps:
       - uses: actions/checkout@v5

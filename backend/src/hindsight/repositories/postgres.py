@@ -101,6 +101,14 @@ class PostgresUserRepository(UserRepository):
                 raise EmailAlreadyUsed(user.email) from error
             raise
 
+    def get_tiingo_key(self, user_id: str) -> str | None:
+        """Return the sealed (encrypted) key from users.tiingo_key_sealed, or None."""
+        return self._s.scalar(select(orm.User.tiingo_key_sealed).where(orm.User.id == user_id))
+
+    def set_tiingo_key(self, user_id: str, sealed: str | None) -> None:
+        """Write users.tiingo_key_sealed (None clears it). Only the encrypted form ever reaches the table."""
+        self._s.execute(update(orm.User).where(orm.User.id == user_id).values(tiingo_key_sealed=sealed))
+
 
 class PostgresPlanRepository(PlanRepository):
     """Plans and memberships stored in the plans and plan_members tables."""

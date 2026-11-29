@@ -17,14 +17,14 @@ router = APIRouter(prefix="/tickers", tags=["prices"])
 def get_price_history(
     ticker: Annotated[str, Path(pattern=TICKER_PATTERN)],
     start: Annotated[date, Query(alias="from")],
-    _: CurrentUser,
+    user_id: CurrentUser,
     prices: Annotated[PriceService, Depends(get_price_service)],
 ) -> PriceHistoryOut:
     """Weekly adjusted closes since `from`. Signed-in users only (the provider costs money)."""
-    bars = prices.weekly(ticker, start)
+    source, bars = prices.weekly(user_id, ticker, start)
     return PriceHistoryOut(
         ticker=ticker,
-        source=prices.source.value,
+        source=source.value,
         prices=[PricePointOut(date=b.day, close=f"{b.adj_close:.2f}") for b in bars],
     )
 
@@ -34,18 +34,18 @@ def preview_lot_value(
     ticker: Annotated[str, Path(pattern=TICKER_PATTERN)],
     shares: Annotated[int, Query(ge=1)],
     buy_date: Annotated[date, Query(alias="buyDate")],
-    _: CurrentUser,
+    user_id: CurrentUser,
     valuations: Annotated[ValuationService, Depends(get_valuation_service)],
     sell_date: Annotated[date | None, Query(alias="sellDate")] = None,
 ) -> LotPreviewOut:
     """Cost, value and gain of a lot that is not saved yet (the add-lot form shows it as you type)."""
-    lot = valuations.preview_lot(ticker, shares, buy_date, sell_date)
+    lot, source = valuations.preview_lot(user_id, ticker, shares, buy_date, sell_date)
     return LotPreviewOut(
         ticker=ticker,
         shares=shares,
         buy_date=buy_date,
         sell_date=sell_date,
-        price_source=valuations.source.value,
+        price_source=source.value,
         bought_at=f"{lot.bought_at:.2f}",
         cost=f"{lot.cost:.2f}",
         value=f"{lot.value:.2f}",
