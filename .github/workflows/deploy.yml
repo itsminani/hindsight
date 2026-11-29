@@ -1,0 +1,104 @@
+# Continuous deployment: build the images once, push them to GitHub's registry tagged with the commit SHA,
+# then make the server run exactly those images (Ch 11: immutable, portable artifacts; config from env).
+#
+# Runs by hand (Actions > Deploy > Run workflow) or when a tag like v1.2.0 is pushed.
+# Needs, in the repository settings (Settings > Secrets and variables > Actions):
+#   secrets   DEPLOY_SSH_KEY  private key of a deploy-only SSH key pair (its public half is on the server)
+#             DEPLOY_HOST     the server's address
+#   variables DEPLOY_USER     the Linux user on the server (in the docker group)
+#             DEPLOY_DOMAIN   the public name, e.g. hindsight-demo.canadacentral.cloudapp.azure.com
+# Runbook: docs/deployment.md
+name: Deploy
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  packages: write # push images to ghcr.io
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false # never stop a deploy halfway
+
+jobs:
+  images:
+    name: Build and push the images
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      prefix: ${{ steps.names.outputs.prefix }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Image names (registry names must be lower case)
+        id: names
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: echo "prefix=ghcr.io/${OWNER,,}/hindsight" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: API image (also used by migrate and worker)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: backend/Dockerfile
+          push: true
+          tags: ${{ steps.names.outputs.prefix }}-api:${{ github.sha }}
+      - name: Web image
+        uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          push: true
+          tags: ${{ steps.names.outputs.prefix }}-web:${{ github.sha }}
+
+  deploy:
+    name: Run the new images on the server
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: https://${{ vars.DEPLOY_DOMAIN }}
+    env:
+      HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+      PREFIX: ${{ needs.images.outputs.prefix }}
+      SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: SSH key and host
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts
+      - name: Copy the compose file and the Caddyfile
+        run: scp -i ~/.ssh/deploy deploy/compose.prod.yaml deploy/Caddyfile "$DEPLOY_USER@$HOST:hindsight/"
+      - name: Pull and start (migrations run first; the API starts only on an up-to-date schema)
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          printf '%s' "$TOKEN" | ssh -i ~/.ssh/deploy "$DEPLOY_USER@$HOST" "docker login ghcr.io -u $ACTOR --password-stdin"
+          ssh -i ~/.ssh/deploy "$DEPLOY_USER@$HOST" bash -s <<EOF
+          set -euo pipefail
+          cd hindsight
+          # Keep the running release so a rollback is one command (docs/deployment.md).
+          [ -f release.env ] && cp release.env release.previous.env
+          printf 'IMAGE_PREFIX=%s\nIMAGE_TAG=%s\n' "$PREFIX" "$SHA" > release.env
+          docker compose -f compose.prod.yaml --env-file .env --env-file release.env pull
+          docker compose -f compose.prod.yaml --env-file .env --env-file release.env up -d --remove-orphans
+          docker logout ghcr.io
+          docker image prune -f
+          EOF
+      - name: Smoke test (readiness through Caddy, nginx and the API)
+        run: |
+          curl -fsS --retry 24 --retry-delay 5 --retry-all-errors "https://${{ vars.DEPLOY_DOMAIN }}/api/health/ready"
+          curl -fsS -o /dev/null "https://${{ vars.DEPLOY_DOMAIN }}/"
+          echo "live: https://${{ vars.DEPLOY_DOMAIN }} running $SHA"

@@ -143,6 +143,11 @@ cd conformance
 HINDSIGHT_SEED_PASSWORD=demo-password-local-only python -m uv run pytest
 ```
 
+### Deployment
+
+One server, the same containers plus Caddy for HTTPS, images built by GitHub Actions and pulled by commit
+SHA (`deploy/`, `.github/workflows/deploy.yml`). Runbook: [docs/deployment.md](docs/deployment.md).
+
 ### Database changes
 
 The schema lives in `backend/src/hindsight/repositories/orm.py`; every change is a migration in

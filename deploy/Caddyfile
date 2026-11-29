@@ -1,0 +1,11 @@
+# Caddy: the public entry point. It gets and renews the HTTPS certificate for HINDSIGHT_DOMAIN by itself,
+# redirects HTTP to HTTPS, and forwards everything to nginx (the web container), which serves the app
+# and passes /api/* on to the API.
+{$HINDSIGHT_DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	reverse_proxy web:8080
+}

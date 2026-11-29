@@ -1,0 +1,107 @@
+# Production: the same images CI built and tested, pulled by commit SHA (never built on the server).
+# The deploy workflow (.github/workflows/deploy.yml) copies this file to the server and runs:
+#   docker compose -f compose.prod.yaml --env-file .env --env-file release.env up -d
+# .env holds the secrets (never in Git, see production.env.example); release.env holds which images run.
+# Full runbook: docs/deployment.md
+name: hindsight
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }   # logs can't fill the disk
+
+x-api-image: &api-image ${IMAGE_PREFIX:?Set IMAGE_PREFIX in release.env}-api:${IMAGE_TAG:?Set IMAGE_TAG in release.env}
+
+x-api-env: &api-env
+  HINDSIGHT_ENV: production   # also refuses the outage switch
+  HINDSIGHT_LOG_LEVEL: ${HINDSIGHT_LOG_LEVEL:-INFO}
+  HINDSIGHT_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-hindsight}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-hindsight}
+  HINDSIGHT_JWT_SECRET: ${HINDSIGHT_JWT_SECRET:?Set HINDSIGHT_JWT_SECRET in .env}
+  HINDSIGHT_ENCRYPTION_KEY: ${HINDSIGHT_ENCRYPTION_KEY:?Set HINDSIGHT_ENCRYPTION_KEY in .env}
+  HINDSIGHT_TIINGO_API_KEY: ${HINDSIGHT_TIINGO_API_KEY:-}
+  HINDSIGHT_FREE_STOCKS: ${HINDSIGHT_FREE_STOCKS:-10}
+  HINDSIGHT_SEED_PASSWORD: ${HINDSIGHT_SEED_PASSWORD:-}
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-hindsight}
+      POSTGRES_USER: ${POSTGRES_USER:-hindsight}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    # No "ports": the database is reachable only from the other containers, never from the internet.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    logging: *logging
+
+  # Applies pending migrations, then exits. The API starts only after it succeeded.
+  migrate:
+    image: *api-image
+    command: ["alembic", "upgrade", "head"]
+    environment: *api-env
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+    logging: *logging
+
+  api:
+    image: *api-image
+    environment:
+      <<: *api-env
+      WEB_CONCURRENCY: 2          # uvicorn worker processes (Ch 11: a production server, not one process)
+      FORWARDED_ALLOW_IPS: "*"    # only Caddy and nginx can reach the API, so trust their X-Forwarded-For:
+                                  # rate limits then see each visitor's address, not the proxy's
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    logging: *logging
+
+  worker:
+    image: *api-image
+    command: ["python", "-m", "hindsight.worker"]
+    environment: *api-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      disable: true
+    restart: unless-stopped
+    logging: *logging
+
+  web:
+    image: ${IMAGE_PREFIX:?Set IMAGE_PREFIX in release.env}-web:${IMAGE_TAG:?Set IMAGE_TAG in release.env}
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *logging
+
+  # The only public door: HTTPS with an automatic Let's Encrypt certificate, forwarding to nginx.
+  caddy:
+    image: caddy:2.10-alpine
+    environment:
+      HINDSIGHT_DOMAIN: ${HINDSIGHT_DOMAIN:?Set HINDSIGHT_DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data        # certificates survive restarts (Let's Encrypt has rate limits)
+      - caddy_config:/config
+    depends_on:
+      - web
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
