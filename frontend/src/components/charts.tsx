@@ -38,6 +38,18 @@ function palette() {
     AXIS: { fontSize: 12, fill: token("ink-3") },
   };
 }
+/**
+ * X-axis ticks on the first data point of each year (or each month), so a "2018" label really
+ * sits where 2018 starts. Left to itself, Recharts labels evenly spaced points with their year,
+ * which put a June 2018 sale visually before the "2018" label.
+ */
+function periodTicks(dates: string[], by: "year" | "month", maxTicks = 12): string[] {
+  const key = (d: string) => (by === "year" ? d.slice(0, 4) : d.slice(0, 7));
+  const firsts = dates.filter((d, i) => i > 0 && key(d) !== key(dates[i - 1]!));
+  const step = Math.ceil(firsts.length / maxTicks) || 1;
+  return firsts.filter((_, i) => i % step === 0);
+}
+
 const CHIPS = ["#2f3b2a", "#3d3026", "#28323f", "#3a2a37", "#3b3520", "#233832", "#332b45"];
 
 /** A soft colour per ticker, always the same for the same ticker. */
@@ -271,7 +283,11 @@ export function PriceSinceSaleChart({
             tick={AXIS}
             axisLine={false}
             tickLine={false}
-            minTickGap={48}
+            ticks={periodTicks(
+              data.map((p) => p.date),
+              "year",
+            )}
+            interval={0}
             tickFormatter={(d: string) => d.slice(0, 4)}
           />
           <YAxis
@@ -392,7 +408,11 @@ export function PortfolioValueChart({ history, sales = [] }: { history: ValuePoi
             tick={AXIS}
             axisLine={false}
             tickLine={false}
-            minTickGap={48}
+            ticks={periodTicks(
+              data.map((p) => p.date),
+              years === 1 ? "month" : "year",
+            )}
+            interval={0}
             tickFormatter={(d: string) => (years === 1 ? formatDate(d).slice(0, 3) : d.slice(0, 4))}
           />
           <YAxis
