@@ -133,6 +133,7 @@ def test_config_summary_never_shows_secrets():
         database_url="postgresql+psycopg://hindsight:db-secret@db:5432/hindsight",
         jwt_secret="jwt-secret-" + "x" * 32,
         tiingo_api_key="tiingo-secret",
+        encryption_key=None,  # explicit: CI sets HINDSIGHT_ENCRYPTION_KEY in the environment
         _env_file=None,
     )
     summary = settings.summary()
