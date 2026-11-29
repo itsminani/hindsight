@@ -109,3 +109,21 @@ def test_price_history_errors(api):
     assert api.get("/tickers/aapl/prices", params={"from": "2024-01-01"}, headers=alice).status_code == 422
     assert api.get("/tickers/AAPL/prices", headers=alice).status_code == 422
     assert api.get("/tickers/AAPL/prices", params={"from": "2024-01-01"}).status_code == 401
+
+
+def test_simulated_outage_fails_every_lookup_but_keeps_the_source_label():
+    from hindsight.config import Settings
+    from hindsight.integrations.factory import price_provider_from
+
+    provider = price_provider_from(Settings(simulate_price_outage=True, _env_file=None))
+    assert provider.source == PriceSource.DEMO
+    with pytest.raises(ProviderUnavailable):
+        provider.daily_bars("AAPL", date(2024, 1, 2), date(2024, 1, 5))
+
+
+def test_simulated_outage_is_refused_in_production():
+    from hindsight.config import Settings
+    from hindsight.integrations.factory import price_provider_from
+
+    with pytest.raises(RuntimeError):
+        price_provider_from(Settings(env="production", simulate_price_outage=True, _env_file=None))

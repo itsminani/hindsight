@@ -42,6 +42,7 @@ services:
     environment:
       <<: *api-env
       HINDSIGHT_TIINGO_API_KEY: ${HINDSIGHT_TIINGO_API_KEY:-}
+      HINDSIGHT_SIMULATE_PRICE_OUTAGE: ${HINDSIGHT_SIMULATE_PRICE_OUTAGE:-false}   # demos only, see README
     depends_on:
       migrate:
         condition: service_completed_successfully   # start the API only on an up-to-date schema
@@ -58,6 +59,7 @@ services:
     environment:
       <<: *api-env
       HINDSIGHT_TIINGO_API_KEY: ${HINDSIGHT_TIINGO_API_KEY:-}
+      HINDSIGHT_SIMULATE_PRICE_OUTAGE: ${HINDSIGHT_SIMULATE_PRICE_OUTAGE:-false}   # demos only, see README
     depends_on:
       migrate:
         condition: service_completed_successfully
