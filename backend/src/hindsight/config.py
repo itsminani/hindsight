@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -45,6 +46,28 @@ class Settings(BaseSettings):
     worker_poll_seconds: float = 1.0
     auth_attempts_per_minute: int = 10
     simulate_price_outage: bool = False
+
+    def summary(self) -> dict[str, object]:
+        """The loaded settings for the startup log, with every secret hidden (Ch 11: log config at startup).
+
+        The database shows as host:port/name (never the password); secrets only as "set" or "missing".
+        """
+        db = urlsplit(self.database_url) if self.database_url else None
+
+        def state(value: str | None) -> str:
+            """'set' or 'missing', never the value."""
+            return "set" if value else "missing"
+
+        return {
+            "env": self.env,
+            "logLevel": self.log_level,
+            "database": f"{db.hostname}:{db.port or 5432}{db.path}" if db else "missing",
+            "jwtSecret": state(self.jwt_secret),
+            "encryptionKey": state(self.encryption_key),
+            "tiingoApiKey": state(self.tiingo_api_key),
+            "freeStocks": self.free_stocks,
+            "simulatePriceOutage": self.simulate_price_outage,
+        }
 
     def require_database_url(self) -> str:
         """Return the database URL, or stop with a clear message if it was never set."""

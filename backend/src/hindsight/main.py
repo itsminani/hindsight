@@ -1,5 +1,6 @@
 """Composition root: builds the app and wires the layers together."""
 
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -30,6 +31,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     """
     settings = settings or get_settings()
     configure_logging(settings.log_level)
+    logging.getLogger("hindsight").info("config loaded", extra={"config": settings.summary()})
 
     database = Database(settings.database_url) if settings.database_url else None
 

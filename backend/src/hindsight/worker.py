@@ -25,6 +25,7 @@ def main() -> None:
     """Wire the worker from settings and loop until SIGTERM or Ctrl+C."""
     settings = get_settings()
     configure_logging(settings.log_level)
+    log.info("config loaded", extra={"config": settings.summary()})
     database = Database(settings.require_database_url())
 
     def uow_factory() -> PostgresUnitOfWork:

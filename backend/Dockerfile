@@ -35,5 +35,7 @@ EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
   CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=2)"]
 
-# No --reload here: this is the "production" run configuration.
-CMD ["uvicorn", "hindsight.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+# No --reload here: this is the "production" run configuration. Worker processes come from
+# WEB_CONCURRENCY (2 in deploy/compose.prod.yaml). On SIGTERM, requests in progress get 25 s to finish,
+# less than Docker's default 30 s kill timeout (Ch 11: graceful shutdown with a deadline).
+CMD ["uvicorn", "hindsight.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log",      "--timeout-graceful-shutdown", "25"]

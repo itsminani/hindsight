@@ -125,3 +125,21 @@ def test_docs_serve_the_hand_written_contract(client):
     spec = client.get("/openapi.json").json()
     assert spec["openapi"] == "3.1.0"
     assert "/portfolios/{portfolioId}/hindsight-reports" in spec["paths"]
+
+
+def test_config_summary_never_shows_secrets():
+    """The startup log shows what was loaded, but no password, key or token (Ch 11, config rule 3)."""
+    settings = Settings(
+        database_url="postgresql+psycopg://hindsight:db-secret@db:5432/hindsight",
+        jwt_secret="jwt-secret-" + "x" * 32,
+        tiingo_api_key="tiingo-secret",
+        _env_file=None,
+    )
+    summary = settings.summary()
+    assert summary["database"] == "db:5432/hindsight"
+    assert (summary["jwtSecret"], summary["encryptionKey"], summary["tiingoApiKey"]) == (
+        "set",
+        "missing",
+        "set",
+    )
+    assert not any(secret in str(summary) for secret in ("db-secret", "jwt-secret", "tiingo-secret"))
