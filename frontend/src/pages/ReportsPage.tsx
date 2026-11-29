@@ -1,19 +1,22 @@
 import { Link, useNavigate } from "react-router";
-import { useReport } from "../api/queries";
+import { type Schemas } from "../api/client";
+import { useReports } from "../api/queries";
 import { TickerChip } from "../components/charts";
 import { PageHead, StatusPill } from "../components/ui";
-import { formatDateTime, plural } from "../lib/format";
-import { myReports, type ReportRef } from "../lib/session";
+import { formatDateTime, formatMoney, plural } from "../lib/format";
 
-/** Reports the user ran from this browser, newest first, each with its live status. */
+/** The caller's reports from the server (GET /hindsight-reports), newest first. */
 export function ReportsPage() {
-  const reports = myReports();
+  const reports = useReports();
+  const items = reports.data ?? [];
 
   return (
     <>
       <PageHead title="Reports" subtitle="What your past sales cost you, one report at a time." />
       <section className="panel">
-        {reports.length === 0 ? (
+        {reports.isLoading ? (
+          <p className="muted panel-pad">Loading…</p>
+        ) : items.length === 0 ? (
           <div className="empty">
             <h3>No reports yet</h3>
             <p>
@@ -21,32 +24,35 @@ export function ReportsPage() {
             </p>
           </div>
         ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Stocks</th>
-                <th>Portfolio</th>
-                <th>Requested</th>
-                <th className="right">Credits</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {reports.map((r) => (
-                <ReportRow key={r.id} report={r} />
-              ))}
-            </tbody>
-          </table>
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Stocks</th>
+                  <th>Portfolio</th>
+                  <th>Requested</th>
+                  <th className="right">Credits</th>
+                  <th className="right">Selling cost you</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((r) => (
+                  <ReportRow key={r.id} report={r} />
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
     </>
   );
 }
 
-/** One row; its status comes from the API (and keeps updating while pending). */
-function ReportRow({ report }: { report: ReportRef }) {
+/** One row; click to open the report. */
+function ReportRow({ report }: { report: Schemas["ReportSummary"] }) {
   const navigate = useNavigate();
-  const live = useReport(report.id);
+  const total = report.totalDifference;
   return (
     <tr className="clickable" onClick={() => navigate(`/reports/${report.id}`)}>
       <td>
@@ -57,9 +63,14 @@ function ReportRow({ report }: { report: ReportRef }) {
         </span>
       </td>
       <td>{report.portfolioName}</td>
-      <td className="num muted">{formatDateTime(report.requestedAt)}</td>
+      <td className="num muted">{formatDateTime(report.createdAt)}</td>
       <td className="right num">{plural(report.credits, "credit")}</td>
-      <td>{live.data ? <StatusPill status={live.data.status} /> : <span className="muted">…</span>}</td>
+      <td className={`right num ${total && Number(total) > 0 ? "delta down" : ""}`}>
+        {total ? formatMoney(total) : <span className="muted">-</span>}
+      </td>
+      <td>
+        <StatusPill status={report.status} />
+      </td>
     </tr>
   );
 }

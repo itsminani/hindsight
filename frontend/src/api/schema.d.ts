@@ -113,6 +113,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/portfolios/{portfolioId}/valuation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                portfolioId: components["parameters"]["PortfolioId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * What a portfolio cost, what it is worth now, and its value week by week.
+         * @description Free (no credits). For each lot: the cost (shares x the close on the buy day), the value
+         *     (still held: today's value, split- and dividend-adjusted; sold: what the sale brought in),
+         *     and the gain. A lot whose prices are unavailable (unknown ticker, provider down with nothing
+         *     cached) has `priced: false` and is left out of the totals, so the rest still shows.
+         */
+        get: operations["getPortfolioValuation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/portfolios/{portfolioId}/positions": {
         parameters: {
             query?: never;
@@ -158,6 +183,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/hindsight-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's reports, newest first (at most 50). */
+        get: operations["listReports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/hindsight-reports/{reportId}": {
         parameters: {
             query?: never;
@@ -188,6 +230,25 @@ export interface paths {
         };
         /** Weekly closing prices for a stock, for charts. */
         get: operations["getPriceHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tickers/{ticker}/lot-value": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticker: components["schemas"]["Ticker"];
+            };
+            cookie?: never;
+        };
+        /** What a lot would have cost and be worth, before adding it (free, nothing is saved). */
+        get: operations["previewLotValue"];
         put?: never;
         post?: never;
         delete?: never;
@@ -404,6 +465,82 @@ export interface components {
          * @enum {string|null}
          */
         PriceSource: "demo" | "tiingo" | null;
+        PortfolioValuation: {
+            portfolioId: components["schemas"]["PortfolioId"];
+            /** @enum {string} */
+            priceSource: "demo" | "tiingo";
+            /** @description What the priced lots cost in total. */
+            cost: components["schemas"]["Money"];
+            /** @description Lots still held at today's value, plus what the sold lots brought in. */
+            value: components["schemas"]["Money"];
+            /** @description value - cost. */
+            gain: components["schemas"]["Money"];
+            lots: components["schemas"]["LotValuation"][];
+            /** @description Value of the lots held at the end of each week, oldest first. */
+            history: {
+                /** Format: date */
+                date: string;
+                value: components["schemas"]["Money"];
+            }[];
+        };
+        LotValuation: {
+            positionId: components["schemas"]["PositionId"];
+            ticker: components["schemas"]["Ticker"];
+            shares: number;
+            /** Format: date */
+            buyDate: string;
+            /** Format: date */
+            sellDate: string | null;
+            /** @description False when no prices are available for this ticker; the money fields are then absent. */
+            priced: boolean;
+            /** @description Price per share on the buy day. */
+            boughtAt?: components["schemas"]["Money"];
+            cost?: components["schemas"]["Money"];
+            value?: components["schemas"]["Money"];
+            /**
+             * Format: date
+             * @description The sale day for sold lots, or the latest trading day for lots still held.
+             */
+            valueOn?: string;
+            gain?: components["schemas"]["Money"];
+        };
+        LotPreview: {
+            ticker: components["schemas"]["Ticker"];
+            shares: number;
+            /** Format: date */
+            buyDate: string;
+            /** Format: date */
+            sellDate: string | null;
+            /** @enum {string} */
+            priceSource: "demo" | "tiingo";
+            /** @description Price per share on the buy day. */
+            boughtAt: components["schemas"]["Money"];
+            cost: components["schemas"]["Money"];
+            value: components["schemas"]["Money"];
+            /**
+             * Format: date
+             * @description The sale day, or the latest trading day for shares still held.
+             */
+            valueOn: string;
+            gain: components["schemas"]["Money"];
+        };
+        ReportList: {
+            items: components["schemas"]["ReportSummary"][];
+        };
+        ReportSummary: {
+            id: components["schemas"]["ReportId"];
+            portfolioId: components["schemas"]["PortfolioId"];
+            portfolioName: string;
+            /** @enum {string} */
+            status: "pending" | "done" | "failed";
+            /** Format: date-time */
+            createdAt: string;
+            tickers: components["schemas"]["Ticker"][];
+            /** @description Credits held while pending, charged when done, 0 when failed (released). */
+            credits: number;
+            /** @description Only when done. Sum of the items' differences; positive means selling cost money. */
+            totalDifference?: components["schemas"]["Money"];
+        };
         PriceHistory: {
             ticker: components["schemas"]["Ticker"];
             /** @enum {string} */
@@ -710,6 +847,30 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    getPortfolioValuation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                portfolioId: components["parameters"]["PortfolioId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The valuation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortfolioValuation"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     addPosition: {
         parameters: {
             query?: never;
@@ -792,6 +953,27 @@ export interface operations {
             422: components["responses"]["ValidationError"];
         };
     };
+    listReports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's reports (never anyone else's). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
     getReport: {
         parameters: {
             query?: never;
@@ -837,6 +1019,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PriceHistory"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Unknown ticker (`not_found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["ValidationError"];
+            /** @description The price provider is unreachable right now (`price_provider_unavailable`); retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    previewLotValue: {
+        parameters: {
+            query: {
+                shares: number;
+                buyDate: string;
+                /** @description Leave out for shares still held. */
+                sellDate?: string;
+            };
+            header?: never;
+            path: {
+                ticker: components["schemas"]["Ticker"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lot's cost, value and gain. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LotPreview"];
                 };
             };
             401: components["responses"]["Unauthorized"];

@@ -308,3 +308,82 @@ export function PriceSinceSaleChart({
     </div>
   );
 }
+
+/** How far back the value chart looks. */
+const VALUE_RANGES = [
+  { label: "1Y", years: 1 },
+  { label: "5Y", years: 5 },
+  { label: "All", years: 0 },
+] as const;
+
+/**
+ * The portfolio's value week by week (Wealthsimple-style area chart), with 1Y / 5Y / All buttons.
+ * Green when the value went up over the chosen range, red when it went down.
+ */
+export function PortfolioValueChart({ history }: { history: { date: string; value: string }[] }) {
+  const [range, setRange] = useState<(typeof VALUE_RANGES)[number]["label"]>("All");
+  const { GRID, AXIS } = palette();
+  const years = VALUE_RANGES.find((r) => r.label === range)!.years;
+  const cutoff = years ? new Date(Date.now() - years * 365.25 * 864e5).toISOString().slice(0, 10) : "";
+  const data = history.filter((p) => p.date >= cutoff).map((p) => ({ date: p.date, value: Number(p.value) }));
+  if (data.length < 2) return null;
+  const up = data[data.length - 1]!.value >= data[0]!.value;
+  const colour = token(up ? "gain" : "loss");
+
+  return (
+    <div>
+      <div className="seg" role="group" aria-label="Chart range">
+        {VALUE_RANGES.map((r) => (
+          <button
+            key={r.label}
+            className={r.label === range ? "on" : ""}
+            aria-pressed={r.label === range}
+            onClick={() => setRange(r.label)}
+          >
+            {r.label}
+          </button>
+        ))}
+      </div>
+      <ResponsiveContainer width="100%" height={240}>
+        <AreaChart data={data} margin={{ top: 12, right: 8, left: 0, bottom: 0 }}>
+          <defs>
+            <linearGradient id="valueFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={colour} stopOpacity={0.3} />
+              <stop offset="100%" stopColor={colour} stopOpacity={0} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid vertical={false} stroke={GRID} />
+          <XAxis
+            dataKey="date"
+            tick={AXIS}
+            axisLine={false}
+            tickLine={false}
+            minTickGap={48}
+            tickFormatter={(d: string) => (years === 1 ? formatDate(d).slice(0, 3) : d.slice(0, 4))}
+          />
+          <YAxis
+            tick={AXIS}
+            axisLine={false}
+            tickLine={false}
+            width={70}
+            tickFormatter={(v: number) => (v >= 1000 ? `$${Math.round(v / 1000)}k` : `$${Math.round(v)}`)}
+          />
+          <Tooltip
+            formatter={(v) => [formatMoney(String(v)), "Value held"]}
+            labelFormatter={(d) => `Week of ${formatDate(String(d))}`}
+            contentStyle={{ background: "var(--surface)", border: "1px solid var(--rule)", borderRadius: 12 }}
+          />
+          <Area
+            type="monotone"
+            dataKey="value"
+            stroke={colour}
+            strokeWidth={2}
+            fill="url(#valueFill)"
+            isAnimationActive={false}
+            dot={false}
+          />
+        </AreaChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}

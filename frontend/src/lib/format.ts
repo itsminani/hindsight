@@ -30,6 +30,14 @@ export function formatMoney(amount: string): string {
   return USD.format(Number(amount));
 }
 
+/** A gain against its cost as a signed percentage, e.g. "+12.4%" (empty when the cost is zero). */
+export function formatPercent(gain: string, cost: string): string {
+  const base = Number(cost);
+  if (!base) return "";
+  const pct = (Number(gain) / base) * 100;
+  return `${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%`;
+}
+
 /** 1 -> "1 credit", 3 -> "3 credits". */
 export function plural(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? "" : "s"}`;

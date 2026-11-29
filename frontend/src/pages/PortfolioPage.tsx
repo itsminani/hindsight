@@ -3,16 +3,25 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { api, type Schemas } from "../api/client";
-import { keys, unwrap, usePlan, usePortfolio } from "../api/queries";
-import { HoldingTimeline, TickerChip } from "../components/charts";
+import {
+  ApiProblem,
+  keys,
+  unwrap,
+  useDebounced,
+  useLotPreview,
+  usePlan,
+  usePortfolio,
+  useValuation,
+} from "../api/queries";
+import { HoldingTimeline, PortfolioValueChart, TickerChip } from "../components/charts";
 import { Dialog, PageHead } from "../components/ui";
-import { formatDate, formatDay, holdingPeriod, plural } from "../lib/format";
-import { rememberReport } from "../lib/session";
+import { formatDate, formatDay, formatMoney, formatPercent, holdingPeriod, plural } from "../lib/format";
 
 /** One portfolio: when each lot was held, the lots themselves, and "run a hindsight report". */
 export function PortfolioPage() {
   const { portfolioId = "" } = useParams();
   const portfolio = usePortfolio(portfolioId);
+  const valuation = useValuation(portfolioId);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [adding, setAdding] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -32,6 +41,7 @@ export function PortfolioPage() {
   const p = portfolio.data;
   const sold = p.positions.filter((x) => x.sellDate);
   const chosen = p.positions.filter((x) => picked.has(x.id));
+  const lotValues = new Map((valuation.data?.lots ?? []).map((lot) => [lot.positionId, lot]));
 
   /** Tick or untick a sold lot for the next report. */
   function toggle(id: string) {
@@ -70,6 +80,8 @@ export function PortfolioPage() {
       />
 
       <div className="stack">
+        {p.positions.length > 0 && <ValueSummary portfolioId={p.id} />}
+
         {p.positions.length > 0 && (
           <section className="panel panel-pad">
             <h2 style={{ marginBottom: 4 }}>When you owned each lot</h2>
@@ -89,50 +101,56 @@ export function PortfolioPage() {
               <p>Add a stock you bought, with the date you sold it if you did.</p>
             </div>
           ) : (
-            <table className="table">
-              <thead>
-                <tr>
-                  <th style={{ width: 40 }} />
-                  <th>Stock</th>
-                  <th className="right">Shares</th>
-                  <th>Bought</th>
-                  <th>Sold</th>
-                  <th className="right">Held for</th>
-                </tr>
-              </thead>
-              <tbody>
-                {p.positions.map((x) => (
-                  <tr
-                    key={x.id}
-                    className={x.sellDate ? "clickable" : ""}
-                    onClick={() => x.sellDate && toggle(x.id)}
-                  >
-                    <td>
-                      <input
-                        type="checkbox"
-                        aria-label={`Include ${x.ticker} in a report`}
-                        disabled={!x.sellDate}
-                        checked={picked.has(x.id)}
-                        onChange={() => toggle(x.id)}
-                        onClick={(e) => e.stopPropagation()}
-                      />
-                    </td>
-                    <td>
-                      <span className="row" style={{ gap: 10 }}>
-                        <TickerChip ticker={x.ticker} />
-                        <span className="ticker">{x.ticker}</span>
-                      </span>
-                    </td>
-                    <td className="right num">{x.shares}</td>
-                    <td className="num">{formatDate(x.buyDate)}</td>
-                    <td className="num">
-                      {x.sellDate ? formatDate(x.sellDate) : <span className="pill">Still held</span>}
-                    </td>
-                    <td className="right num muted">{holdingPeriod(x.buyDate, x.sellDate)}</td>
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th style={{ width: 40 }} />
+                    <th>Stock</th>
+                    <th className="right">Shares</th>
+                    <th>Owned</th>
+                    <th className="right">Paid</th>
+                    <th className="right">Value</th>
+                    <th className="right">Gain</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {p.positions.map((x) => (
+                    <tr
+                      key={x.id}
+                      className={x.sellDate ? "clickable" : ""}
+                      onClick={() => x.sellDate && toggle(x.id)}
+                    >
+                      <td>
+                        <input
+                          type="checkbox"
+                          aria-label={`Include ${x.ticker} in a report`}
+                          disabled={!x.sellDate}
+                          checked={picked.has(x.id)}
+                          onChange={() => toggle(x.id)}
+                          onClick={(e) => e.stopPropagation()}
+                        />
+                      </td>
+                      <td>
+                        <span className="row" style={{ gap: 10 }}>
+                          <TickerChip ticker={x.ticker} />
+                          <span className="ticker">{x.ticker}</span>
+                        </span>
+                      </td>
+                      <td className="right num">{x.shares}</td>
+                      <td className="num nowrap">
+                        {formatDate(x.buyDate)} → {x.sellDate ? formatDate(x.sellDate) : "today"}
+                        <div className="small muted">
+                          {x.sellDate ? "Sold after " : "Held for "}
+                          {holdingPeriod(x.buyDate, x.sellDate)}
+                        </div>
+                      </td>
+                      <LotMoney lot={lotValues.get(x.id)} loading={valuation.isLoading} />
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </section>
       </div>
@@ -143,31 +161,111 @@ export function PortfolioPage() {
   );
 }
 
-/** Form for a new lot. The API validates it (ticker format, sell date after buy date). */
+/**
+ * The portfolio's value at a glance: total value, gain since purchase, and the weekly chart.
+ * "Value" counts lots still held at today's price plus what sold lots brought in.
+ */
+function ValueSummary({ portfolioId }: { portfolioId: string }) {
+  const valuation = useValuation(portfolioId);
+  if (valuation.isLoading) {
+    return <section className="panel panel-pad muted">Pricing your lots…</section>;
+  }
+  if (!valuation.data) {
+    return (
+      <section className="panel panel-pad muted">Prices are unavailable right now. Try again soon.</section>
+    );
+  }
+  const v = valuation.data;
+  const up = Number(v.gain) >= 0;
+  const unpriced = v.lots.filter((lot) => !lot.priced);
+  return (
+    <section className="panel panel-pad">
+      <div className="value-head">
+        <div>
+          <span className="small muted">Total value</span>
+          <div className="hero-figure">{formatMoney(v.value)}</div>
+          <span className={`delta ${up ? "up" : "down"}`}>
+            {up ? "▲" : "▼"} {formatMoney(String(Math.abs(Number(v.gain))))} ({formatPercent(v.gain, v.cost)})
+          </span>
+          <span className="small muted"> since you bought · paid {formatMoney(v.cost)}</span>
+        </div>
+        {v.priceSource === "demo" && (
+          <span className="pill pending" title="Generated prices: add a Tiingo API key for real data">
+            Demo prices, not real market data
+          </span>
+        )}
+      </div>
+      {unpriced.length > 0 && (
+        <p className="notice" style={{ marginTop: 12 }}>
+          No prices for {unpriced.map((lot) => lot.ticker).join(", ")}, so{" "}
+          {unpriced.length === 1 ? "it is" : "they are"} left out of the total. Check the ticker symbol.
+        </p>
+      )}
+      <PortfolioValueChart history={v.history} />
+    </section>
+  );
+}
+
+/** The Paid / Value / Gain cells of one lot row. */
+function LotMoney({ lot, loading }: { lot?: Schemas["LotValuation"]; loading: boolean }) {
+  if (!lot?.priced || !lot.cost || !lot.value || !lot.gain) {
+    const text = loading ? "…" : "n/a";
+    return (
+      <>
+        <td className="right muted">{text}</td>
+        <td className="right muted">{text}</td>
+        <td className="right muted">{text}</td>
+      </>
+    );
+  }
+  const up = Number(lot.gain) >= 0;
+  return (
+    <>
+      <td className="right num" title={`${formatMoney(lot.boughtAt ?? "0")} a share`}>
+        {formatMoney(lot.cost)}
+      </td>
+      <td className="right num" title={lot.valueOn ? `On ${formatDate(lot.valueOn)}` : undefined}>
+        {formatMoney(lot.value)}
+      </td>
+      <td className={`right num delta ${up ? "up" : "down"}`}>{formatPercent(lot.gain, lot.cost)}</td>
+    </>
+  );
+}
+
+/**
+ * Form for a new lot. While you type, a preview shows what you paid and what it is worth
+ * (GET /tickers/{ticker}/lot-value), so mistakes like a wrong ticker or date show up before saving.
+ */
 function AddLotDialog({ portfolioId, onClose }: { portfolioId: string; onClose: () => void }) {
   const queryClient = useQueryClient();
-  const [form, setForm] = useState({ ticker: "", shares: "", buyDate: "", sellDate: "" });
+  const today = new Date().toISOString().slice(0, 10);
+  const [form, setForm] = useState({ ticker: "", shares: "", buyDate: "", sellDate: "", stillOwn: true });
+  const lot = {
+    ticker: form.ticker.trim().toUpperCase(),
+    shares: Number(form.shares),
+    buyDate: form.buyDate,
+    sellDate: form.stillOwn ? null : form.sellDate || null,
+  };
+  const preview = useLotPreview(useDebounced(lot));
   const add = useMutation({
     mutationFn: async () =>
       unwrap(
         await api.POST("/portfolios/{portfolioId}/positions", {
           params: { path: { portfolioId } },
-          body: {
-            ticker: form.ticker.trim().toUpperCase(),
-            shares: Number(form.shares),
-            buyDate: form.buyDate,
-            sellDate: form.sellDate || null,
-          },
+          body: lot,
         }),
       ),
-    onSuccess: (lot) => {
-      toast.success(`${lot.ticker} added`);
+    onSuccess: (saved) => {
+      toast.success(`${saved.ticker} added`);
       void queryClient.invalidateQueries({ queryKey: keys.portfolios });
       onClose();
     },
     onError: (error) => toast.error(error.message),
   });
-  const ready = form.ticker && Number(form.shares) > 0 && form.buyDate;
+  // A symbol we know has no prices would only show up as "n/a" later, so don't save it.
+  const unknownSymbol = preview.error instanceof ApiProblem && preview.error.problem.code === "not_found";
+  const ready =
+    lot.ticker && lot.shares > 0 && lot.buyDate && (form.stillOwn || lot.sellDate) && !unknownSymbol;
 
   return (
     <Dialog
@@ -179,21 +277,21 @@ function AddLotDialog({ portfolioId, onClose }: { portfolioId: string; onClose: 
             Cancel
           </button>
           <button className="btn primary" disabled={!ready || add.isPending} onClick={() => add.mutate()}>
-            Add
+            Add to portfolio
           </button>
         </>
       }
     >
       <div className="row" style={{ flexWrap: "nowrap" }}>
         <div className="field" style={{ flex: 1 }}>
-          <label htmlFor="lot-ticker">Ticker</label>
+          <label htmlFor="lot-ticker">Stock symbol</label>
           <input
             id="lot-ticker"
             className="input"
             autoFocus
-            placeholder="AAPL"
+            placeholder="e.g. AAPL"
             value={form.ticker}
-            onChange={(e) => setForm({ ...form, ticker: e.target.value })}
+            onChange={(e) => setForm({ ...form, ticker: e.target.value.toUpperCase() })}
           />
         </div>
         <div className="field" style={{ width: 120 }}>
@@ -203,35 +301,88 @@ function AddLotDialog({ portfolioId, onClose }: { portfolioId: string; onClose: 
             className="input"
             type="number"
             min={1}
+            placeholder="10"
             value={form.shares}
             onChange={(e) => setForm({ ...form, shares: e.target.value })}
           />
         </div>
       </div>
-      <div className="row" style={{ flexWrap: "nowrap" }}>
-        <div className="field" style={{ flex: 1 }}>
-          <label htmlFor="lot-bought">Bought on</label>
-          <input
-            id="lot-bought"
-            className="input"
-            type="date"
-            value={form.buyDate}
-            onChange={(e) => setForm({ ...form, buyDate: e.target.value })}
-          />
-        </div>
-        <div className="field" style={{ flex: 1 }}>
+      <div className="field">
+        <label htmlFor="lot-bought">Bought on</label>
+        <input
+          id="lot-bought"
+          className="input"
+          type="date"
+          max={today}
+          value={form.buyDate}
+          onChange={(e) => setForm({ ...form, buyDate: e.target.value })}
+        />
+      </div>
+      <label className="row" style={{ gap: 8, cursor: "pointer" }}>
+        <input
+          type="checkbox"
+          checked={form.stillOwn}
+          onChange={(e) => setForm({ ...form, stillOwn: e.target.checked })}
+        />
+        I still own these shares
+      </label>
+      {!form.stillOwn && (
+        <div className="field">
           <label htmlFor="lot-sold">Sold on</label>
           <input
             id="lot-sold"
             className="input"
             type="date"
+            min={form.buyDate || undefined}
+            max={today}
             value={form.sellDate}
             onChange={(e) => setForm({ ...form, sellDate: e.target.value })}
           />
         </div>
-      </div>
-      <p className="hint">Leave "Sold on" empty if you still own the shares.</p>
+      )}
+      <LotPreviewCard preview={preview} />
     </Dialog>
+  );
+}
+
+/** The live preview under the add-lot form. */
+function LotPreviewCard({ preview }: { preview: ReturnType<typeof useLotPreview> }) {
+  if (preview.fetchStatus === "idle" && !preview.data && !preview.error) {
+    return <p className="hint">Fill in the symbol, shares and date to see what this lot is worth.</p>;
+  }
+  if (preview.isLoading) return <div className="preview muted">Looking up prices…</div>;
+  if (preview.error) {
+    const code = preview.error instanceof ApiProblem ? preview.error.problem.code : undefined;
+    const message =
+      code === "not_found"
+        ? "We couldn't find prices for that symbol. Check the spelling (for example AAPL, not Apple)."
+        : code === "price_provider_unavailable"
+          ? "Prices are unavailable right now. You can still add the lot."
+          : preview.error.message;
+    return <div className="preview notice">{message}</div>;
+  }
+  const v = preview.data!;
+  const up = Number(v.gain) >= 0;
+  return (
+    <div className="preview">
+      <div className="line">
+        <span>
+          Paid {formatMoney(v.boughtAt)} a share on {formatDate(v.buyDate)}
+        </span>
+        <span className="num">{formatMoney(v.cost)}</span>
+      </div>
+      <div className="line">
+        <span>{v.sellDate ? `Sold on ${formatDate(v.sellDate)} for` : "Worth today"}</span>
+        <span className="num">{formatMoney(v.value)}</span>
+      </div>
+      <div className={`line big delta ${up ? "up" : "down"}`}>
+        <span>{up ? "Gain" : "Loss"}</span>
+        <span className="num">
+          {formatMoney(String(Math.abs(Number(v.gain))))} ({formatPercent(v.gain, v.cost)})
+        </span>
+      </div>
+      {v.priceSource === "demo" && <span className="small muted">Demo prices, not real market data.</span>}
+    </div>
   );
 }
 
@@ -263,15 +414,8 @@ function RunReportDialog({
         }),
       ),
     onSuccess: (accepted) => {
-      rememberReport({
-        id: accepted.id,
-        portfolioId: portfolio.id,
-        portfolioName: portfolio.name,
-        tickers,
-        credits: accepted.creditsHeld,
-        requestedAt: new Date().toISOString(),
-      });
       void queryClient.invalidateQueries({ queryKey: keys.plan });
+      void queryClient.invalidateQueries({ queryKey: keys.reports });
       navigate(`/reports/${accepted.id}`);
     },
     onError: (error) => toast.error(error.message),

@@ -1,16 +1,16 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 import type { Schemas } from "../api/client";
-import { usePortfolio, usePriceHistory, useReport } from "../api/queries";
+import { usePortfolio, usePriceHistory, useReport, useReports } from "../api/queries";
 import { PriceSinceSaleChart, SoldVsTodayChart, TickerChip } from "../components/charts";
 import { PageHead, StatusPill } from "../components/ui";
 import { formatDate, formatDateTime, formatMoney, plural } from "../lib/format";
-import { myReports } from "../lib/session";
 
 /** One report: calculating, failed (credits returned), or done with the results and a chart. */
 export function ReportPage() {
   const { reportId = "" } = useParams();
   const report = useReport(reportId);
+  const summaries = useReports(); // tickers, credits and portfolio name for the header
 
   if (report.isLoading) return <p className="muted">Loading…</p>;
   if (report.isError || !report.data) {
@@ -25,7 +25,7 @@ export function ReportPage() {
   }
 
   const r = report.data;
-  const ref = myReports().find((x) => x.id === r.id);
+  const ref = summaries.data?.find((x) => x.id === r.id);
   const results = r.results ?? [];
   const total = results.reduce((sum, x) => sum + Number(x.difference), 0);
 
