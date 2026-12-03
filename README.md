@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/itsminani/hindsight/actions/workflows/ci.yml/badge.svg)](https://github.com/itsminani/hindsight/actions/workflows/ci.yml)
 
-**Company:** StockCode · **Founder:** Team StockCode (solo founder) · SOEN 387, Fall 2026, section F
+**Company:** StockCode · **Founder:** Heritier Luc Minani (solo founder) · SOEN 387, Fall 2026, section F
 
 Hindsight shows investors, investment groups and partners what their past stock sales cost them
 compared with holding. It is an API that a web page, a scheduled job or an AI agent can call.
